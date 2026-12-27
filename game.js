@@ -1180,7 +1180,7 @@ const G = {
   goT: 0, finishOrder: []
 };
 const teamCars = TEAMS.map(t => buildCar(t));
-const keys = { left: 0, right: 0, up: 0, down: 0, nitro: 0 };
+const keys = { left: 0, right: 0, up: 0, down: 0, nitro: 0, drift: 0 };
 const touch = { left: 0, right: 0, up: 0, down: 0, nitro: 0 };
 
 function makeCar(team, isPlayer, aiIdx) {
@@ -1228,7 +1228,7 @@ function setupCars() {
 function placeOnGrid(c, slot) {
   const s = gridSlotS(slot), d = gridSlotD(slot);
   c.prog = s - START_S; c.s = s; c.d = d; c.lap = 1; c.finished = false; c.finishTime = 0; c.finishedAt = 0;
-  c.inPit = false; c.pitPhase = 'none'; c.pitTimer = 0; c.pitServiced = false; c.aiPitMode = 0; c.aiPitNext = 0; c.aiStopDone = false; c.aiPitHold = 0;
+  c.driftA = 0; c.inPit = false; c.pitPhase = 'none'; c.pitTimer = 0; c.pitServiced = false; c.aiPitMode = 0; c.aiPitNext = 0; c.aiStopDone = false; c.aiPitHold = 0;
   c.tyre = 100; c.fuel = 100; c.nitro = 100; c.boost = false; c.boostVis = 0; c.wallHits = 0; c.pitStops = 0; c.lastLap = 0; c.bestLap = 0; c.lapTimes = []; c.lapStart = 0;
   c.v = 0; c.latV = 0; c.steer = 0; c.steerN = 0; c.psi = 0; c.phi = 0; c.lap = 1; c.bumpCd = 0; c.aiHold = false; c.smokeAcc = 0; c.dustT = 0; c.latUse = 0;
   c.yawT = TRACK.sample(mod(s, TRACK.L), {}).yaw;
@@ -1351,7 +1351,7 @@ function placeCarMesh(c, dt) {
   const m = c.mesh;
   TRACK.place(c.s, c.d, _tp); c.x = _tp.x; c.z = _tp.z;
   const yawT = TRACK.sample(c.s, _tp).yaw; c.yawT = yawT;
-  if (c.isPlayer) { c.yaw = yawT + c.psi; }
+  if (c.isPlayer) { c.yaw = yawT + c.psi + (c.inPit ? 0 : c.driftA || 0); }
   else {
     let ty = yawT + Math.atan2(c.latV, Math.max(Math.abs(c.v), 2.5)) * 0.9;
     if (c.v < 1.5) ty = yawT;
@@ -1375,7 +1375,7 @@ function placeCarMesh(c, dt) {
   if (dt > 0 && (G.state === 'race' || G.state === 'finishing')) {
     if (c.isPlayer) {
       if (!c.inPit) {
-        const v = c.v, slip = Math.abs((c.psi || 0) - (c.phi || 0));
+        const v = c.v, slip = Math.abs((c.psi || 0) - (c.phi || 0)) + Math.abs(c.driftA || 0) * 0.5;
         let rate = 0, mode = 'spin';
         if (c.thr > 0.5 && v < 11) { const r0 = 44 * (1 - v / 16); if (r0 > rate) { rate = r0; mode = 'spin'; } }
         if (c.brk > 0.5 && v > 26) { const r1 = 20 * clamp((v - 22) / 45, 0, 1) * (1.2 - 0.45 * c.tyre / 100); if (r1 > rate) { rate = r1; mode = 'lock'; } }
@@ -1441,10 +1441,13 @@ function playerPit(c, dt, st) {
     vT = rem > 0.35 ? Math.min(PIT.limit, Math.sqrt(2 * 6.0 * Math.max(0, rem))) : 0;
   } else if (c.pitPhase === 'service') vT = 0;
   // lateral autopilot to lane centre
-  const kd = clamp((PIT.laneD - c.d) * 2.6, -4.2, 4.2) * clamp(c.v / 5, 0, 1);
-  c.d = clamp(c.d + kd * dt, PIT.wallD + 0.55, PIT.maxD - 0.95);
+  const leaving = c.pitPhase === 'release' || c.pitPhase === 'passed';
+  const merge = leaving ? smooth(PIT.out0 - 2, PIT.out1 - 8, s) : 0;   // steer back to the road after the pit wall ends
+  const tgtD = lerp(PIT.laneD, 5.5, merge);
+  const kd = clamp((tgtD - c.d) * 4, -9, 9) * clamp(c.v / 5, 0, 1);
+  c.d = clamp(c.d + kd * dt, merge > 0 ? 0 : PIT.wallD + 0.55, PIT.maxD - 0.95);
   c.phi = clamp(Math.atan2(kd, Math.max(c.v, 4)), -0.35, 0.35);
-  c.psi = c.phi * 1.05; c.steer = clamp((PIT.laneD - c.d) * 0.45, -0.3, 0.3); c.steerN = 0;
+  c.psi = c.phi * 1.05; c.steer = clamp((tgtD - c.d) * 0.45, -0.3, 0.3); c.steerN = 0;
   c.latV = kd;
   if (c.pitPhase === 'service') {
     c.v = 0; c.thr = 0; c.brk = 1;
@@ -1476,6 +1479,8 @@ function playerPit(c, dt, st) {
   // exit: hand control back to the player at the end of the exit taper
   if ((c.pitPhase === 'release' || c.pitPhase === 'passed') && c.s > PIT.out1 - 3.5) {
     c.inPit = false; c.pitPhase = 'none';
+    c.psi = c.phi = c.steer = c.steerN = c.latV = 0;
+    toast('PIT EXIT — YOU HAVE CONTROL', 1.4);
   }
 }
 
@@ -1557,6 +1562,14 @@ function playerUpdate(c, dt, frozen) {
   const limOmegaKin = (c.v / 3.6) * Math.tan(maxSteer);
   // yaw rate follows the steering input proportionally, capped by tyre grip: part-lock = part-grip, never twitchy
   let omega = c.steerN * Math.min(limOmegaGrip, limOmegaKin);
+  const drifting = !!(keys.drift || touch.drift) && c.v > 14 && Math.abs(c.steerN) > 0.2 && surface !== 'grass';
+  c.driftA = lerp(c.driftA || 0, drifting ? c.steerN * 0.45 : 0, Math.min(1, dt * 6));   // visible tail-out angle
+  if (drifting) {
+    omega *= 1.22;                               // tighter line
+    c.v = Math.max(0, c.v - 3.5 * dt);           // costs a little speed
+    c.nitro = Math.min(100, c.nitro + 9 * dt);   // rewards nitro
+    c.tyre = Math.max(0, c.tyre - 0.6 * dt);
+  }
   const Gc = 11 * gripTotal;
   const beta = clamp(c.psi - c.phi, -0.5, 0.5);
   const frame = k * c.v * Math.cos(c.phi);
@@ -1592,19 +1605,16 @@ function updateGearVisualOnly(c) { const kmh = c.v * 3.6; c.gear = 1; c.rpm = le
 function hitWall(c, side, lim, dt) {
   dt = dt || 0.016;
   const impact = Math.abs(c.v * Math.sin(c.phi) * side);
-  if (impact > 1.2) {
-    const fac = 1 - clamp(impact * 0.03, 0.03, 0.32);
-    c.v *= fac;
-    if (c.hitCool <= 0) {
-      c.hitCool = 0.35; c.wallHits++;
-      G.shake = Math.max(G.shake || 0, clamp(impact / 45, .15, 1)); G.flash = Math.max(G.flash || 0, clamp(impact / 60, .05, .45));
-      noiseBurst(0.18, 0.25, 700); sfx(110, .18, 'sawtooth', .07, 50);
-      if (impact > 8) { c.nitro = Math.max(0, c.nitro - 8); }
-    }
+  if (impact > 1.2 && c.hitCool <= 0) {
+    c.v *= 1 - clamp(impact * 0.012, 0.03, 0.22);   // once per hit, not every frame
+    c.hitCool = 0.35; c.wallHits++;
+    G.shake = Math.max(G.shake || 0, clamp(impact / 45, .15, 1)); G.flash = Math.max(G.flash || 0, clamp(impact / 60, .05, .45));
+    noiseBurst(0.18, 0.25, 700); sfx(110, .18, 'sawtooth', .07, 50);
+    if (impact > 8) c.nitro = Math.max(0, c.nitro - 8);
   }
-  // scrub along the barrier: turn the car back parallel to the track so it never sticks to the wall
-  c.psi = lerp(c.psi, 0, clamp(dt * 8, 0, 0.65));
-  c.phi = lerp(c.phi, 0, clamp(dt * 10, 0, 0.75));
+  // point the car and its travel slightly away from the barrier so it always slides free (side: +1 left, -1 right)
+  if (side * c.phi > -0.05) c.phi = -side * 0.05;
+  if (side * c.psi > -0.08) c.psi = -side * 0.08;
 }
 
 /* ------------------------- particles / smoke -------------------------- */
@@ -2153,6 +2163,25 @@ const UI = { screen: 'menu' };
 function show(html) { ovEl.innerHTML = html; ovEl.classList.remove('hide'); }
 function hideOv() { ovEl.classList.add('hide'); ovEl.innerHTML = ''; }
 
+// top-down outline of the selected circuit
+function drawTrackPreview() {
+  const cv = $('mPreview'); if (!cv || !TRACK) return;
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height, T = TRACK;
+  const x0 = Math.min(...T.cx), x1 = Math.max(...T.cx), z0 = Math.min(...T.cz), z1 = Math.max(...T.cz);
+  const k = Math.min((W - 60) / (x1 - x0), (H - 60) / (z1 - z0));
+  const X = v => W / 2 + (v - (x0 + x1) / 2) * k, Z = v => H / 2 + (v - (z0 + z1) / 2) * k;
+  const path = () => { x.beginPath(); for (let i = 0; i < T.N; i += 4) x.lineTo(X(T.cx[i]), Z(T.cz[i])); x.closePath(); };
+  x.clearRect(0, 0, W, H); x.lineJoin = x.lineCap = 'round';
+  path(); x.strokeStyle = TRACK_DEFS[TRACK_IDX].css; x.lineWidth = 18; x.stroke();
+  path(); x.strokeStyle = '#141c2e'; x.lineWidth = 11; x.stroke();
+  const p = {};
+  x.beginPath(); for (let s = PIT.in0; s <= PIT.out1; s += 4) { T.place(s, PIT.laneD * smooth(PIT.in0, PIT.in1, s) * (1 - smooth(PIT.out0, PIT.out1, s)), p); x.lineTo(X(p.x), Z(p.z)); }
+  x.strokeStyle = '#25e0ff'; x.lineWidth = 3; x.stroke();
+  T.place(START_S, 0, p); x.fillStyle = '#fff'; x.beginPath(); x.arc(X(p.x), Z(p.z), 8, 0, TAU); x.fill();
+  x.font = '600 20px Rajdhani, sans-serif'; x.textAlign = 'left'; x.fillText((T.L / 1000).toFixed(2) + ' km', 6, H - 6);
+  x.textAlign = 'right'; x.fillText('● Start   ━ Pit lane (blue)', W - 6, H - 6);
+}
+
 function openMenu() {
   G.state = 'menu'; G.paused = false; G.time = 0; UI.screen = 'menu';
   hideOv(); setupCars(); resetCamera();
@@ -2170,6 +2199,7 @@ function openMenu() {
     '</div>' +
     '<div class="menuGrid"><div>' +
       '<div class="lbl" style="margin-top:0">SELECT CIRCUIT</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
+      '<canvas id="mPreview" width="640" height="300" style="display:block;width:100%;max-width:320px;margin:8px auto"></canvas>' +
       '<div class="lbl">SELECT YOUR LIVERY</div><div class="chips teamChips" id="mTeams">' + teamChips + '</div>' +
       '<div class="lbl">RACE DISTANCE</div><div class="chips" id="mLaps">' + lapChips + '</div>' +
     '</div>' +
@@ -2178,6 +2208,7 @@ function openMenu() {
       '<kbd>▼ / S</kbd><span>Brake</span>' +
       '<kbd>◀ ▶ / A D</kbd><span>Steer</span>' +
       '<kbd>SPACE</kbd><span>Nitro boost</span>' +
+      '<kbd>X + STEER</kbd><span>Drift</span>' +
       '<kbd>P / ESC</kbd><span>Pause</span>' +
       '<kbd>M / F</kbd><span>Mute · Fullscreen</span>' +
     '</div>' +
@@ -2200,13 +2231,14 @@ function openMenu() {
       '</div>' +
     '</div></div>';
   show(html);
+  drawTrackPreview();
   $('mStart').onclick = () => { audioInit(); startRace(); };
   $('mGarage').onclick = () => { audioInit(); openGarage(); };
   ovEl.querySelectorAll('#mTracks .trk').forEach(b => b.onclick = () => {
     const idx = clamp(+b.dataset.track | 0, 0, TRACK_DEFS.length - 1);
     if (idx === TRACK_IDX) return;
     SAVE.track = idx; saveGame(); sfx(640, .07, 'square', .04);
-    loadTrack(idx); setupCars(); resetCamera();
+    loadTrack(idx); setupCars(); resetCamera(); drawTrackPreview();
     ovEl.querySelectorAll('#mTracks .trk').forEach(q => q.classList.toggle('on', q === b));
   });
   ovEl.querySelectorAll('#mTeams .chip').forEach(b => b.onclick = () => {
@@ -2262,7 +2294,7 @@ function buyUpgrade(k) {
   if (card) { card.style.transition = 'box-shadow .3s'; card.style.boxShadow = '0 0 26px ' + u.accent; setTimeout(() => { card.style.boxShadow = ''; }, 380); }
 }
 
-function releaseKeys() { keys.left = keys.right = keys.up = keys.down = keys.nitro = 0; touch.left = touch.right = touch.up = touch.down = touch.nitro = 0; }
+function releaseKeys() { keys.drift = 0; keys.left = keys.right = keys.up = keys.down = keys.nitro = 0; touch.left = touch.right = touch.up = touch.down = touch.nitro = 0; }
 function toggleMute() {
   AUD.muted = !AUD.muted;
   const b = $('bMute'); b.textContent = AUD.muted ? '✕' : '♪'; b.style.color = AUD.muted ? '#ff6b6b' : '';
@@ -2299,7 +2331,7 @@ function togglePause() {
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-  Space: 'nitro', KeyN: 'nitro', ShiftLeft: 'nitro', ShiftRight: 'nitro'
+  KeyX: 'drift', Space: 'nitro', KeyN: 'nitro', ShiftLeft: 'nitro', ShiftRight: 'nitro'
 };
 window.addEventListener('keydown', e => {
   const code = e.code || e.key;
