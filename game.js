@@ -24,7 +24,7 @@ const PHYS_WALL = HALF_W + 3.2; // physical barrier limit
 const START_S = 120;         // start / finish line position along track (same for every circuit)
 const PIT = { in0: 150, in1: 178, out0: 262, out1: 290, box: 220, boxHalf: 9, laneD: 12.3, laneHalf: 3.0, wallD: 9.0, maxD: 15.3, limit: 22.5 };
 const GRID_N = 8;
-function pitBoxS(i) { return PIT.box + (i - 3.5) * 2.2; }   // each team has its own box along the pit lane
+function pitBoxS(i) { return PIT.box + (i - 3.5) * 7; }   // each team has its own box along the pit lane
 
 // ---- circuits: every track shares the same main-straight prefix so START_S / PIT / grid stay valid ----
 const TRACK_DEFS = [
@@ -1113,10 +1113,10 @@ function playerStats() {
 const LAP_FACTOR = { 3: 1, 5: 1.4, 7: 1.8 };
 const RANK_COINS = [700, 500, 390, 300, 230, 180, 140, 110];
 function rankCoins(rank, laps) { return Math.round(RANK_COINS[clamp(rank - 1, 0, 7)] * LAP_FACTOR[laps] / 10) * 10; }
-function aiPitLaps(laps, seed) {
-  if (laps <= 3) return [seed % 2 === 0 ? 1 : 2];
-  if (laps <= 5) return [2 + (seed % 2)];
-  return [2 + (seed % 2), 5 + (seed % 2)];
+function aiPitLaps(laps, seed) {   // 1 to 3 stops depending on the team, never on the opening lap
+  const n = Math.min(1 + seed % 3, laps - 1), out = [];
+  for (let i = 0; i < n; i++) out.push(2 + Math.floor(i * (laps - 1) / n));
+  return out;
 }
 
 /* ============================ 7. AUDIO ================================ */
@@ -1185,7 +1185,7 @@ const touch = { left: 0, right: 0, up: 0, down: 0, nitro: 0 };
 
 function makeCar(team, isPlayer, aiIdx) {
   return {
-    team, isPlayer, teamIdx: TEAMS.indexOf(team), name: isPlayer ? 'YOU' : DRIVERS[aiIdx], num: team.num, aiIdx: isPlayer ? -1 : aiIdx,
+    team, isPlayer, teamIdx: TEAMS.indexOf(team), name: isPlayer ? (SAVE.name || 'YOU') : DRIVERS[aiIdx], num: team.num, aiIdx: isPlayer ? -1 : aiIdx,
     skill: isPlayer ? 1 : AI_SKILL[aiIdx], mesh: null,
     prog: 0, s: 0, d: 0, v: 0, psi: 0, phi: 0, steer: 0, yaw: 0, yawT: 0, x: 0, z: 0, prevX: 0, prevZ: 0,
     lap: 1, lapStart: 0, lastLap: 0, bestLap: 0, lapTimes: [], finished: false, finishTime: 0,
@@ -1197,8 +1197,54 @@ function makeCar(team, isPlayer, aiIdx) {
   };
 }
 
+/* ---- pit crews: six people per team box, in team colours ---- */
+let CREWS = [];
+const CG = { leg: new THREE.BoxGeometry(.16, .6, .2), body: new THREE.BoxGeometry(.48, .58, .28), arm: new THREE.BoxGeometry(.11, .11, .5), head: new THREE.SphereGeometry(.19, 10, 8), tyre: new THREE.CylinderGeometry(.33, .33, .28, 14), can: new THREE.BoxGeometry(.3, .42, .3) };
+// [role, work s, work d, waiting s, waiting d] relative to the stopped car
+const CREW_POS = [['tyre', 1.7, 1.4, 1.7, 2.8], ['tyre', -1.6, 1.4, -1.6, 2.8], ['tyre', 1.7, -1.4, 2.2, -2.3], ['tyre', -1.6, -1.4, -2.2, -2.3], ['fuel', 0, 1.6, 0, 2.9], ['jack', 3.4, 0, 3.4, 2.8]];
+function buildCrews() {
+  CREWS.forEach(k => scene.remove(k.g));
+  CREWS = G.cars.map(car => {
+    const g = new THREE.Group(), suit = new THREE.MeshLambertMaterial({ color: car.team.col }), lid = new THREE.MeshLambertMaterial({ color: car.team.col2 }), dark = new THREE.MeshLambertMaterial({ color: 0x14161c });
+    const men = CREW_POS.map(p => {
+      const m = new THREE.Group();
+      const add = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); m.add(o); return o; };
+      add(CG.leg, dark, -.12, .3, 0); add(CG.leg, dark, .12, .3, 0); add(CG.body, suit, 0, .9, 0); add(CG.head, lid, 0, 1.39, 0);
+      add(CG.arm, suit, -.27, .98, .25); add(CG.arm, suit, .27, .98, .25);
+      if (p[0] === 'tyre') add(CG.tyre, dark, 0, .85, .55).rotation.z = Math.PI / 2;
+      if (p[0] === 'fuel') add(CG.can, new THREE.MeshLambertMaterial({ color: 0xd81e2c }), 0, .95, .55);
+      g.add(m); return m;
+    });
+    scene.add(g);
+    return { g, men, car, k: 0, t: 0 };
+  });
+  updateCrews(0);
+}
+function updateCrews(dt) {
+  const a = {}, b = {};
+  for (const k of CREWS) {
+    const c = k.car, stop = pitBoxS(c.teamIdx) - 1.5, near = Math.abs(stop - c.s) < 16;
+    const work = c.isPlayer ? c.inPit && c.pitPhase === 'service' : c.aiPitMode === 2 && !c.aiStopDone && c.v < 1 && near;
+    const coming = near && (c.isPlayer ? c.inPit && c.pitPhase === 'toBox' : c.aiPitMode === 2 && !c.aiStopDone);
+    k.k = clamp(k.k + (work || coming ? dt : -dt) * 2.5, 0, 1); k.t += dt;
+    TRACK.place(stop, PIT.laneD, b);
+    k.men.forEach((m, i) => {
+      const p = CREW_POS[i];
+      TRACK.place(stop + lerp(p[3], p[1], k.k), PIT.laneD + lerp(p[4], p[2], k.k), a);
+      m.position.set(a.x, 0, a.z); m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+      m.scale.y = work ? .74 + .06 * Math.sin(k.t * 18 + i * 2) : 1;
+    });
+    if (work) { c.mesh.position.y = .14; c.jacked = true; } else if (c.jacked) { c.mesh.position.y = 0; c.jacked = false; }
+  }
+}
+
 const PAINTS = [['Team', null], ['Red', 0xd81e2c], ['Orange', 0xff7a00], ['Yellow', 0xffd000], ['Green', 0x11a04e], ['Cyan', 0x00bcd4], ['Blue', 0x1f4fd8], ['Purple', 0x7b3fe4], ['Pink', 0xff4fa3], ['White', 0xf2f2f2], ['Black', 0x16181d]];
 const paintedCars = {};
+const BRANDS = [['FERRARI', 'FER', 16, 0xdc0000, 0xffffff], ['MERCEDES', 'MER', 63, 0xb9c2c9, 0x00d2be], ['RED BULL', 'RBR', 1, 0x1e2a5a, 0xdc1f26], ['McLAREN', 'MCL', 4, 0xff8000, 0x14161c],
+  ['ASTON MARTIN', 'AMR', 14, 0x00665e, 0xcedc00], ['ALPINE', 'ALP', 10, 0x0090ff, 0xff66c4], ['WILLIAMS', 'WIL', 23, 0x0a3fbf, 0xffffff], ['RACING BULLS', 'RB', 30, 0xf4f4f4, 0x1f4fd8],
+  ['HAAS', 'HAA', 31, 0xe8e8e8, 0xc8102e], ['AUDI', 'AUD', 5, 0x8a8f96, 0xff2d00], ['CADILLAC', 'CAD', 11, 0x17181c, 0xf2f2f2]]
+  .map(b => ({ id: b[1], name: b[0], short: b[1], num: b[2], col: b[3], col2: b[4], accent: 0xffffff, css: '#' + b[3].toString(16).padStart(6, '0') }));
+function carFor(t) { const k = t.id + '_' + t.col; return paintedCars[k] || (paintedCars[k] = buildCar(t)); }
 function setupCars() {
   const livery = SAVE.livery, laps = SAVE.laps;
   G.laps = laps; G.finishOrder = []; G.results = null; G.finalLapSaid = false; G.msgT = 0; G.toastT = 0; G.toastQ = [];
@@ -1208,16 +1254,18 @@ function setupCars() {
     if (m.userData.flame) { m.remove(m.userData.flame); m.userData.flame = null; }
     if (m.parent) m.parent.remove(m);
   }
-  const paint = SAVE.paint ?? null;
-  const myTeam = paint === null ? TEAMS[livery] : Object.assign({}, TEAMS[livery], { col: paint, css: hex(paint) });
-  const player = makeCar(myTeam, true, 0);
-  player.mesh = paint === null ? teamCars[livery] : (paintedCars[livery + '_' + paint] || (paintedCars[livery + '_' + paint] = buildCar(myTeam))); pscene.add(player.mesh);
+  const paint = SAVE.paint ?? null, brand = BRANDS[SAVE.brand] ? SAVE.brand : null;
+  const base = brand === null ? TEAMS[livery] : BRANDS[brand];
+  const myTeam = paint === null ? base : Object.assign({}, base, { col: paint, css: hex(paint) });
+  const player = makeCar(myTeam, true, 0); player.teamIdx = livery;
+  player.mesh = brand === null && paint === null ? teamCars[livery] : carFor(myTeam); pscene.add(player.mesh);
   const fl = makeFlame(); player.mesh.add(fl); player.mesh.userData.flame = fl;
   const rivals = [];
   for (let t = 0; t < TEAMS.length; t++) {
     if (t === livery) continue;
-    const aiIdx = rivals.length, c = makeCar(TEAMS[t], false, aiIdx);
-    c.mesh = teamCars[t]; scene.add(c.mesh);
+    const aiIdx = rivals.length, team = brand === null ? TEAMS[t] : BRANDS[(brand + 1 + aiIdx) % BRANDS.length];
+    const c = makeCar(team, false, aiIdx); c.teamIdx = t;
+    c.mesh = brand === null ? teamCars[t] : carFor(team); scene.add(c.mesh);
     c.aiPitLaps = aiPitLaps(laps, aiIdx + livery); c.aiPitTime = 4.0 + (aiIdx % 3) * 0.35;
     rivals.push(c);
   }
@@ -1228,6 +1276,7 @@ function setupCars() {
   G.raceT = 0; G.finishT = 0; G.goT = 0; G.shake = 0; G.flash = 0; G.countdown = 0; G.cdStage = -1; G.lampsOn = 0; G.tyreHint = false; G.fuelHint = false;
   G.timeScale = 1; G.playerRespawn = 0;
   applyPitBox(livery);
+  buildCrews();
   const hl = $('hLaps'); if (hl) hl.textContent = '/' + laps;
 }
 function placeOnGrid(c, slot) {
@@ -2156,7 +2205,7 @@ function updateBoard() {
       gap = c.finished ? 'FIN' : (ahead.finished ? '—' : '+' + Math.max(0, (ahead.prog - c.prog) / Math.max(22, c.v)).toFixed(1));
     }
     if (c.inPit) gap = 'PIT';
-    html += '<div class="bd' + (c.isPlayer ? ' me' : '') + '" style="border-left-color:' + c.team.css + '"><i>' + (i + 1) + '</i><span>' + (c.isPlayer ? 'YOU' : c.name) + '</span><em>' + gap + '</em></div>';
+    html += '<div class="bd' + (c.isPlayer ? ' me' : '') + '" style="border-left-color:' + c.team.css + '"><i>' + (i + 1) + '</i><span>' + (c.isPlayer ? c.name : c.name) + '</span><em>' + gap + '</em></div>';
   }
   if (html !== HUD.sig) { EL.board.innerHTML = html; HUD.sig = html; }
 }
@@ -2200,10 +2249,13 @@ function openMenu() {
     '<div class="lbl">Circuit</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
     '<canvas id="mPreview" width="640" height="300"></canvas>' +
     '<div class="lbl">Race distance</div><div class="chips" id="mLaps">' + lapChips + '</div>' +
-    '<details><summary>How to play</summary><div class="keys">' + keyHelp + '</div><p class="sub">Keep left into the pit lane for new tyres and fuel. Win coins and spend them in the garage.</p></details></div>' +
+    '<button class="chip" id="mHelp">How to play</button></div>' +
+    '<div class="modal" id="mModal" hidden><div class="dlg" role="dialog" aria-label="How to play"><button class="x" id="mClose" aria-label="Close">×</button><h2>How to play</h2><div class="keys">' + keyHelp + '</div><p class="sub">Keep left into the pit lane for new tyres and fuel. Win coins and spend them in the garage.</p></div></div>' +
     '<div class="home-actions"><button class="btn" id="mStart">Start race</button><button class="btn ghost" id="mGarage">Garage</button></div>';
   show(html); ovEl.classList.add('home');
   drawTrackPreview();
+  $('mHelp').onclick = () => { $('mModal').hidden = false; };
+  $('mClose').onclick = () => { $('mModal').hidden = true; };
   $('mStart').onclick = () => { audioInit(); startRace(); };
   $('mGarage').onclick = () => { audioInit(); openGarage(); };
   ovEl.querySelectorAll('#mTracks .trk').forEach(b => b.onclick = () => {
@@ -2243,15 +2295,19 @@ function renderGarage() {
   }
   const html = '<div class="panel"><div class="ghead"><div><div class="kicker">TEAM GARAGE</div><h2>CAR <span style="color:var(--gold)">UPGRADES</span></h2></div>' +
     '<div class="rowbtns" style="margin:0"><div class="wallet">' + s.coins + ' COINS</div><button class="btn ghost sm" id="gBack">◀ BACK</button></div></div>' +
-    '<div class="lbl">Team livery</div><div class="chips" id="gTeams">' + TEAMS.map((t, i) => '<button class="chip sw' + (i === s.livery ? ' on' : '') + '" data-team="' + i + '"><i style="background:' + t.css + '"></i>' + t.short + ' ' + t.num + '</button>').join('') + '</div>' +
+    '<div class="lbl">Team livery</div><div class="chips" id="gTeams">' + TEAMS.map((t, i) => '<button class="chip sw' + (s.brand == null && i === s.livery ? ' on' : '') + '" data-team="' + i + '"><i style="background:' + t.css + '"></i>' + t.short + ' ' + t.num + '</button>').join('') + '</div>' +
+    '<div class="lbl">Real F1 team</div><div class="chips" id="gBrands">' + BRANDS.map((t, i) => '<button class="chip sw' + (i === s.brand ? ' on' : '') + '" data-brand="' + i + '"><i style="background:' + t.css + '"></i>' + t.name + '</button>').join('') + '</div>' +
+    '<div class="lbl">Your driver name</div><input id="gName" maxlength="12" placeholder="YOU" value="' + (s.name || '') + '">' +
     '<div class="lbl">Body colour</div><div class="chips" id="gPaint">' + PAINTS.map(p => '<button class="chip sw' + (p[1] === (s.paint ?? null) ? ' on' : '') + '" data-paint="' + (p[1] ?? '') + '"><i style="background:' + (p[1] === null ? TEAMS[s.livery].css : hex(p[1])) + '"></i>' + p[0] + '</button>').join('') + '</div>' +
     '<div class="lbl">Upgrades</div><div class="upgrid">' + cards + '</div>' +
     '<p class="sub" style="margin-top:16px;font-size:13px">Win coins in every race: P1 pays the most, longer races multiply the reward (×1.4 for 5 laps, ×1.8 for 7 laps) and the fastest lap adds +80. Upgrades apply to every race instantly.</p></div>';
   const keep = ovEl.querySelector('.panel'), y = keep ? keep.scrollTop : 0;
   show(html); ovEl.classList.add('side'); ovEl.querySelector('.panel').scrollTop = y;
   const restyle = () => { saveGame(); sfx(520, .06, 'square', .04); setupCars(); resetCamera(); renderGarage(); };
-  ovEl.querySelectorAll('#gTeams .chip').forEach(b => b.onclick = () => { SAVE.livery = +b.dataset.team; restyle(); });
+  ovEl.querySelectorAll('#gTeams .chip').forEach(b => b.onclick = () => { SAVE.livery = +b.dataset.team; SAVE.brand = null; restyle(); });
   ovEl.querySelectorAll('#gPaint .chip').forEach(b => b.onclick = () => { SAVE.paint = b.dataset.paint === '' ? null : +b.dataset.paint; restyle(); });
+  ovEl.querySelectorAll('#gBrands .chip').forEach(b => b.onclick = () => { SAVE.brand = +b.dataset.brand; SAVE.paint = null; restyle(); });
+  $('gName').onchange = e => { SAVE.name = e.target.value.replace(/[<>&"']/g, '').trim().toUpperCase(); e.target.value = SAVE.name; saveGame(); setupCars(); resetCamera(); };
   $('gBack').onclick = () => { sfx(420, .07, 'square', .04); openMenu(); };
   ovEl.querySelectorAll('.buy').forEach(b => b.onclick = () => buyUpgrade(b.dataset.up));
   UI.screen = 'garage';
@@ -2308,6 +2364,8 @@ const KEYMAP = {
   KeyX: 'drift', Space: 'nitro', KeyN: 'nitro', ShiftLeft: 'nitro', ShiftRight: 'nitro'
 };
 window.addEventListener('keydown', e => {
+  if (e.target && e.target.tagName === 'INPUT') return;
+  const md = $('mModal'); if (md && !md.hidden) { if (e.key === 'Escape') md.hidden = true; return; }
   const code = e.code || e.key;
   const k = KEYMAP[code];
   if (k) {
@@ -2348,6 +2406,7 @@ function step(dt) {
   else if (G.state === 'race') updateRace(dt);
   else if (G.state === 'finishing') updateFinishing(dt);
   else return;
+  updateCrews(dt);
   updateParticles(dt);
   // nitro flames on the player's car
   const p = G.player, fm = p && p.mesh && p.mesh.userData.flame;
@@ -2390,7 +2449,7 @@ window.__game = {
     dt = dt || 1 / 60; let n = Math.round(seconds / dt), res = [];
     for (let i = 0; i < n; i++) { step(dt); if (G.state === 'results' && G.results) break; }
     const p = G.player, o = G.order || computeStandings();
-    return { state: G.state, raceT: +G.raceT.toFixed(2), pos: p.racePos, lap: p.lap, prog: +p.prog.toFixed(1), s: +p.s.toFixed(1), d: +p.d.toFixed(2), v: +(p.v * 3.6).toFixed(1), tyre: +p.tyre.toFixed(0), fuel: +p.fuel.toFixed(0), nitro: +p.nitro.toFixed(0), finished: p.finished, pit: p.inPit, pitPhase: p.pitPhase, coins: SAVE.coins, results: G.results ? { rank: G.results.rank, total: G.results.total } : null, order: o.map(c => (c.isPlayer ? 'YOU' : c.name) + (c.finished ? ' FIN ' + c.finishTime.toFixed(1) : ' ' + c.prog.toFixed(0)) + (c.pitStops ? ' pit' + c.pitStops : '')) };
+    return { state: G.state, raceT: +G.raceT.toFixed(2), pos: p.racePos, lap: p.lap, prog: +p.prog.toFixed(1), s: +p.s.toFixed(1), d: +p.d.toFixed(2), v: +(p.v * 3.6).toFixed(1), tyre: +p.tyre.toFixed(0), fuel: +p.fuel.toFixed(0), nitro: +p.nitro.toFixed(0), finished: p.finished, pit: p.inPit, pitPhase: p.pitPhase, coins: SAVE.coins, results: G.results ? { rank: G.results.rank, total: G.results.total } : null, order: o.map(c => (c.isPlayer ? c.name : c.name) + (c.finished ? ' FIN ' + c.finishTime.toFixed(1) : ' ' + c.prog.toFixed(0)) + (c.pitStops ? ' pit' + c.pitStops : '')) };
   }
 };
 
