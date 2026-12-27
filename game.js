@@ -22,9 +22,11 @@ const HALF_W = 7.5;          // half road width (m)
 const KERB_W = 1.2;          // kerb width
 const PHYS_WALL = HALF_W + 3.2; // physical barrier limit
 const START_S = 120;         // start / finish line position along track (same for every circuit)
-const PIT = { in0: 150, in1: 178, out0: 262, out1: 290, box: 220, boxHalf: 9, laneD: 12.3, laneHalf: 3.0, wallD: 9.0, maxD: 15.3, limit: 22.5 };
+const PIT = { in0: 150, in1: 178, out0: 278, out1: 306, box: 228, boxHalf: 9, fastD: 11.8, laneD: 17, laneHalf: 3.0, wallD: 9.0, maxD: 21, limit: 22.5 };
 const GRID_N = 8;
-function pitBoxS(i) { return PIT.box + (i - 3.5) * 7; }   // each team has its own box along the pit lane
+// drive in the fast lane, pull out into the box bay only at your own box
+function pitPathD(s, stop) { const t = clamp((s - stop + 8) / 6.5, 0, 1), u = clamp((s - stop - 1) / 7, 0, 1); return PIT.fastD + (PIT.laneD - PIT.fastD) * t * (1 - u); }
+function pitBoxS(i) { return PIT.box + (i - 3.5) * 8; }   // each team has its own box along the pit lane
 
 // ---- circuits: every track shares the same main-straight prefix so START_S / PIT / grid stay valid ----
 const TRACK_DEFS = [
@@ -968,6 +970,7 @@ function buildWorld() {
   addRibbon(PIT.in1, PIT.out0, { dL: PIT.maxD, dR: PIT.wallD, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   addRibbon(PIT.out0, PIT.out1, { dL: PIT.maxD, dR: (s, ss, t) => lerp(PIT.wallD, HALF_W, smooth(PIT.out0, PIT.out1, s)), yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   // pit wall (between track and pit lane)
+  addRibbon(PIT.in1, PIT.out0, { dL: 14.3, dR: 14.05, yL: .03, yR: .03, step: 1.5 }, new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide }), 2);
   addRibbon(PIT.in1 - 1, PIT.out0 + 1, { dL: PIT.wallD, dR: PIT.wallD, yL: 0.02, yR: 1.02, wall: true, uPerM: 1 / 16, step: 1.5 },
     new THREE.MeshBasicMaterial({ map: TEX.pitwall, side: THREE.DoubleSide }));
   // pit lane outer barrier (low teal wall behind garages line)
@@ -992,8 +995,9 @@ function buildWorld() {
   const gantry = new THREE.Group(); const tg = TRACK.sample(START_S, {});
   gantry.position.set(tg.x, 0, tg.z); gantry.rotation.y = tg.yaw; WGRP.add(gantry);
   const postMat = new THREE.MeshLambertMaterial({ color: 0x2b3242 });
-  for (const sx of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.55, 6.6, .55), postMat); p.position.set(sx * (HALF_W + 1.75), 3.3, 0); gantry.add(p); }
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(2 * HALF_W + 5.2, .9, .7), new THREE.MeshLambertMaterial({ color: 0x1a2030 })); beam.position.set(0, 6.55, 0); gantry.add(beam);
+  const postL = PIT.maxD + 1, postR = -(HALF_W + 4);
+  for (const px of [postL, postR]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.55, 6.6, .55), postMat); p.position.set(px, 3.3, 0); gantry.add(p); }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(postL - postR + .6, .9, .7), new THREE.MeshLambertMaterial({ color: 0x1a2030 })); beam.position.set((postL + postR) / 2, 6.55, 0); gantry.add(beam);
   const signC = document.createElement('canvas'); signC.width = 512; signC.height = 80; { const x = signC.getContext('2d'); x.fillStyle = '#d81e2c'; x.fillRect(0, 0, 512, 80); x.fillStyle = '#fff'; x.font = '900 54px "Arial Black", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PIXEL GP', 256, 43); x.fillStyle = '#ffd23f'; x.fillRect(0, 72, 512, 8); }
   const signTex = new THREE.CanvasTexture(signC); ENV.ownedTex.push(signTex);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.15), new THREE.MeshBasicMaterial({ map: signTex }));
@@ -1254,7 +1258,7 @@ function setupCars() {
     if (m.userData.flame) { m.remove(m.userData.flame); m.userData.flame = null; }
     if (m.parent) m.parent.remove(m);
   }
-  const paint = SAVE.paint ?? null, brand = BRANDS[SAVE.brand] ? SAVE.brand : null;
+  const paint = SAVE.paint ?? null, brand = BRANDS[SAVE.brand] ? SAVE.brand : 0;
   const base = brand === null ? TEAMS[livery] : BRANDS[brand];
   const myTeam = paint === null ? base : Object.assign({}, base, { col: paint, css: hex(paint) });
   const player = makeCar(myTeam, true, 0); player.teamIdx = livery;
@@ -1282,7 +1286,7 @@ function setupCars() {
 function placeOnGrid(c, slot) {
   const s = gridSlotS(slot), d = gridSlotD(slot);
   c.prog = s - START_S; c.s = s; c.d = d; c.lap = 1; c.finished = false; c.finishTime = 0; c.finishedAt = 0;
-  c.driftA = 0; c.inPit = false; c.pitPhase = 'none'; c.pitTimer = 0; c.pitServiced = false; c.aiPitMode = 0; c.aiPitNext = 0; c.aiStopDone = false; c.aiPitHold = 0;
+  c.driftA = 0; c.pitDone = false; c.inPit = false; c.pitPhase = 'none'; c.pitTimer = 0; c.pitServiced = false; c.aiPitMode = 0; c.aiPitNext = 0; c.aiStopDone = false; c.aiPitHold = 0;
   c.tyre = 100; c.fuel = 100; c.nitro = 100; c.boost = false; c.boostVis = 0; c.wallHits = 0; c.pitStops = 0; c.lastLap = 0; c.bestLap = 0; c.lapTimes = []; c.lapStart = 0;
   c.v = 0; c.latV = 0; c.steer = 0; c.steerN = 0; c.psi = 0; c.phi = 0; c.lap = 1; c.bumpCd = 0; c.aiHold = false; c.smokeAcc = 0; c.dustT = 0; c.latUse = 0;
   c.yawT = TRACK.sample(mod(s, TRACK.L), {}).yaw;
@@ -1338,7 +1342,8 @@ function aiUpdate(c, dt) {
   }
   // ---- racing line target + traffic ----
   const lineD = TRACK.lineAt(s + 8 + c.v * 0.26);
-  let targetD = c.aiPitMode === 0 ? lineD : (c.aiPitMode === 1 && s < PIT.in0 - 34 ? lineD : PIT.laneD);
+  let targetD = c.aiPitMode === 0 ? lineD : (c.aiPitMode === 1 && s < PIT.in0 - 34 ? lineD : PIT.fastD);
+  if (c.aiPitMode >= 2) targetD = pitPathD(s, pitBoxS(c.teamIdx) - 1.6);
   const dLo = -(HALF_W - 1.25), dHi = HALF_W - 1.25;
   let sideBlocked = false, speedCap = 1e9;
   if (c.aiPitMode === 0) {
@@ -1371,7 +1376,7 @@ function aiUpdate(c, dt) {
   const prevD = c.d; c.d += step * dt;
   const lim2 = trackLimits(s, c.d);
   if (lim2.blockD !== null) {
-    if (c.aiPitMode >= 2 || (c.aiPitMode === 1 && s > PIT.in1 - 8 && c.d > PIT.wallD - 0.9)) c.d = clamp(c.d, PIT.laneD - 2.3, PIT.laneD + 2.3);
+    if (c.aiPitMode >= 2 || (c.aiPitMode === 1 && s > PIT.in1 - 8 && c.d > PIT.wallD - 0.9)) c.d = clamp(c.d, PIT.fastD - 2.3, PIT.laneD + 2.3);
     else c.d = Math.min(c.d, lim2.blockD - 0.55);
   } else {
     c.d = clamp(c.d, -(HALF_W + 2.6), lim2.dMax - 0.6);
@@ -1497,7 +1502,7 @@ function playerPit(c, dt, st) {
   // lateral autopilot to lane centre
   const leaving = c.pitPhase === 'release' || c.pitPhase === 'passed';
   const merge = leaving ? smooth(PIT.out0 - 2, PIT.out1 - 8, s) : 0;   // steer back to the road after the pit wall ends
-  const tgtD = lerp(PIT.laneD, 5.5, merge);
+  const tgtD = lerp(pitPathD(s, stopS), 5.5, merge);
   const kd = clamp((tgtD - c.d) * 4, -9, 9) * clamp(c.v / 5, 0, 1);
   c.d = clamp(c.d + kd * dt, merge > 0 ? 0 : PIT.wallD + 0.55, PIT.maxD - 0.95);
   c.phi = clamp(Math.atan2(kd, Math.max(c.v, 4)), -0.35, 0.35);
@@ -1531,7 +1536,9 @@ function playerPit(c, dt, st) {
   c.latAcc = 0; c.latUse = 0;
   updateGear(c);
   // exit: hand control back to the player at the end of the exit taper
-  if ((c.pitPhase === 'release' || c.pitPhase === 'passed') && c.s > PIT.out1 - 3.5) {
+  const clear = c.pitPhase === 'release' && c.s > stopS + 9;   // back in the fast lane: driver takes over
+  if (clear || (c.pitPhase === 'release' || c.pitPhase === 'passed') && c.s > PIT.out1 - 3.5) {
+    c.pitDone = true;
     c.inPit = false; c.pitPhase = 'none';
     c.psi = c.phi = c.steer = c.steerN = c.latV = 0;
     toast('PIT EXIT — YOU HAVE CONTROL', 1.4);
@@ -1563,7 +1570,8 @@ function playerUpdate(c, dt, frozen) {
   }
   // pit lane autopilot check
   const lim0 = trackLimits(c.s, c.d);
-  if (!c.inPit && lim0.core && c.d > PIT.wallD - 0.45) enterPit(c, pitBoxS(SAVE.livery));
+  if (c.pitDone && !lim0.inZone) c.pitDone = false;
+  if (!c.inPit && !c.pitDone && lim0.core && c.d > PIT.wallD - 0.45) enterPit(c, pitBoxS(SAVE.livery));
   if (c.inPit) { playerPit(c, dt, st); return; }
 
   const s = c.s;
@@ -1635,6 +1643,8 @@ function playerUpdate(c, dt, frozen) {
   c.d += c.v * Math.sin(c.phi) * dt;
   // ---- boundaries / walls ----
   let lim = trackLimits(c.s, c.d);
+  const driveOut = c.pitDone && lim.core && c.d > PIT.wallD;
+  if (driveOut) { lim.dMin = PIT.wallD + 0.55; lim.blockD = null; c.v = Math.min(c.v, PIT.limit); }
   const dHi = lim.blockD !== null ? lim.blockD - 0.55 : lim.dMax; // core pit zone: pit wall blocks the left side
   if (c.d > dHi) { c.d = dHi; hitWall(c, 1, lim, dt); }
   if (c.d < lim.dMin) { c.d = lim.dMin; hitWall(c, -1, lim, dt); }
@@ -1785,7 +1795,8 @@ function carCollisions() {
   const cars = G.cars, L = TRACK.L;
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
     const a = cars[i], b = cars[j];
-    if (a.inPit && b.inPit) continue;
+    const inLane = q => (q.inPit || q.pitDone || q.aiPitMode >= 1) && q.d > PIT.wallD - 0.5;
+    if (inLane(a) || inLane(b)) continue;
     const ds = b.prog - a.prog; if (Math.abs(ds) > 5.0) continue;
     const dd = b.d - a.d; if (Math.abs(dd) >= 1.9) continue;
     // car on track vs car on pit autopilot behind the pit wall: different worlds
@@ -2295,16 +2306,14 @@ function renderGarage() {
   }
   const html = '<div class="panel"><div class="ghead"><div><div class="kicker">TEAM GARAGE</div><h2>CAR <span style="color:var(--gold)">UPGRADES</span></h2></div>' +
     '<div class="rowbtns" style="margin:0"><div class="wallet">' + s.coins + ' COINS</div><button class="btn ghost sm" id="gBack">◀ BACK</button></div></div>' +
-    '<div class="lbl">Team livery</div><div class="chips" id="gTeams">' + TEAMS.map((t, i) => '<button class="chip sw' + (s.brand == null && i === s.livery ? ' on' : '') + '" data-team="' + i + '"><i style="background:' + t.css + '"></i>' + t.short + ' ' + t.num + '</button>').join('') + '</div>' +
-    '<div class="lbl">Real F1 team</div><div class="chips" id="gBrands">' + BRANDS.map((t, i) => '<button class="chip sw' + (i === s.brand ? ' on' : '') + '" data-brand="' + i + '"><i style="background:' + t.css + '"></i>' + t.name + '</button>').join('') + '</div>' +
+    '<div class="lbl">Real F1 team</div><div class="chips" id="gBrands">' + BRANDS.map((t, i) => '<button class="chip sw' + (i === (s.brand ?? 0) ? ' on' : '') + '" data-brand="' + i + '"><i style="background:' + t.css + '"></i>' + t.name + '</button>').join('') + '</div>' +
     '<div class="lbl">Your driver name</div><input id="gName" maxlength="12" placeholder="YOU" value="' + (s.name || '') + '">' +
-    '<div class="lbl">Body colour</div><div class="chips" id="gPaint">' + PAINTS.map(p => '<button class="chip sw' + (p[1] === (s.paint ?? null) ? ' on' : '') + '" data-paint="' + (p[1] ?? '') + '"><i style="background:' + (p[1] === null ? TEAMS[s.livery].css : hex(p[1])) + '"></i>' + p[0] + '</button>').join('') + '</div>' +
+    '<div class="lbl">Body colour</div><div class="chips" id="gPaint">' + PAINTS.map(p => '<button class="chip sw' + (p[1] === (s.paint ?? null) ? ' on' : '') + '" data-paint="' + (p[1] ?? '') + '"><i style="background:' + (p[1] === null ? BRANDS[s.brand ?? 0].css : hex(p[1])) + '"></i>' + p[0] + '</button>').join('') + '</div>' +
     '<div class="lbl">Upgrades</div><div class="upgrid">' + cards + '</div>' +
     '<p class="sub" style="margin-top:16px;font-size:13px">Win coins in every race: P1 pays the most, longer races multiply the reward (×1.4 for 5 laps, ×1.8 for 7 laps) and the fastest lap adds +80. Upgrades apply to every race instantly.</p></div>';
   const keep = ovEl.querySelector('.panel'), y = keep ? keep.scrollTop : 0;
   show(html); ovEl.classList.add('side'); ovEl.querySelector('.panel').scrollTop = y;
   const restyle = () => { saveGame(); sfx(520, .06, 'square', .04); setupCars(); resetCamera(); renderGarage(); };
-  ovEl.querySelectorAll('#gTeams .chip').forEach(b => b.onclick = () => { SAVE.livery = +b.dataset.team; SAVE.brand = null; restyle(); });
   ovEl.querySelectorAll('#gPaint .chip').forEach(b => b.onclick = () => { SAVE.paint = b.dataset.paint === '' ? null : +b.dataset.paint; restyle(); });
   ovEl.querySelectorAll('#gBrands .chip').forEach(b => b.onclick = () => { SAVE.brand = +b.dataset.brand; SAVE.paint = null; restyle(); });
   $('gName').onchange = e => { SAVE.name = e.target.value.replace(/[<>&"']/g, '').trim().toUpperCase(); e.target.value = SAVE.name; saveGame(); setupCars(); resetCamera(); };
