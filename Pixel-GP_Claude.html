@@ -7,12 +7,12 @@
 <meta name="description" content="Pixel GP: a 3D Formula racing game with 8 cars, laps, pit stops, AI racing lines, nitro, motion blur, minimap and upgradeable garage.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;0,900;1,900&display=swap" rel="stylesheet">
 <style>
 :root{
   --red:#e0242f; --red2:#ff3b46; --gold:#ffd23f; --cyan:#25e0ff; --green:#2ee66b;
   --ink:#070b14; --panel:rgba(8,12,22,.82); --line:rgba(130,170,255,.22); --txt:#eaf1ff; --dim:#93a4c4;
-  --f1:'Orbitron','Rajdhani',system-ui,sans-serif; --f2:'Rajdhani','Segoe UI',sans-serif;
+  --f1:'Barlow Condensed',system-ui,sans-serif; --f2:'Barlow','Segoe UI',sans-serif;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:#05070d;overflow:hidden;color:var(--txt);font-family:var(--f2);user-select:none;-webkit-user-select:none;touch-action:none}
@@ -227,6 +227,27 @@ h1.title span{color:var(--gold);text-shadow:0 3px 0 rgba(0,0,0,.5),4px 4px 0 rgb
   .speedo{padding:6px 10px;gap:8px}
 }
 @media (max-height:520px){#board{display:none}}
+/* gauges */
+.bar .track{display:flex;gap:4px;height:18px;background:none;overflow:visible;transform:none;padding:0 4px}
+.bar .track i{display:none}
+.bar .track s{flex:1;transform:skewX(-20deg);border:2px solid var(--c);border-bottom-width:4px;opacity:.22}
+.bar .track s{--c:#2ee66b}.bar .track s:nth-child(-n+7){--c:#ffd23f}.bar .track s:nth-child(-n+3){--c:#ff3b46}
+.bar .track s.on{opacity:1;background:var(--c);box-shadow:inset 0 -3px rgba(0,0,0,.3)}
+.bar .bl{font-size:13px}
+/* type */
+h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
+.btn{font-size:20px}.chip{font-size:14px}.sub{font-size:15px}
+/* home and garage let the 3D scene show */
+#ov.home,#ov.side{background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.home-menu{position:absolute;left:0;top:0;bottom:92px;width:min(380px,100%);overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 18px) 22px 12px;background:linear-gradient(90deg,rgba(5,8,16,.92) 70%,rgba(5,8,16,0));touch-action:pan-y}
+.home-menu .title{margin:0;font-size:64px}.home-menu .lbl{margin-top:12px}
+#mPreview{display:block;width:100%;max-width:280px;margin:8px auto}
+.home-menu summary{cursor:pointer;margin-top:12px;font-weight:700}
+.home-actions{position:absolute;left:22px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);display:flex;gap:12px}
+#ov.side{justify-content:flex-end}
+#ov.side .panel{width:min(520px,100%);touch-action:pan-y}
+#ov.side .upgrid{grid-template-columns:1fr}
+@media (max-width:760px){#ov.side{align-items:flex-end}#ov.side .panel{max-height:58dvh}}
 </style>
 </head>
 <body>

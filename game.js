@@ -1197,6 +1197,8 @@ function makeCar(team, isPlayer, aiIdx) {
   };
 }
 
+const PAINTS = [['Team', null], ['Red', 0xd81e2c], ['Orange', 0xff7a00], ['Yellow', 0xffd000], ['Green', 0x11a04e], ['Cyan', 0x00bcd4], ['Blue', 0x1f4fd8], ['Purple', 0x7b3fe4], ['Pink', 0xff4fa3], ['White', 0xf2f2f2], ['Black', 0x16181d]];
+const paintedCars = {};
 function setupCars() {
   const livery = SAVE.livery, laps = SAVE.laps;
   G.laps = laps; G.finishOrder = []; G.results = null; G.finalLapSaid = false; G.msgT = 0; G.toastT = 0; G.toastQ = [];
@@ -1206,7 +1208,10 @@ function setupCars() {
     if (m.userData.flame) { m.remove(m.userData.flame); m.userData.flame = null; }
     if (m.parent) m.parent.remove(m);
   }
-  const player = makeCar(TEAMS[livery], true, 0); player.mesh = teamCars[livery]; pscene.add(player.mesh);
+  const paint = SAVE.paint ?? null;
+  const myTeam = paint === null ? TEAMS[livery] : Object.assign({}, TEAMS[livery], { col: paint, css: hex(paint) });
+  const player = makeCar(myTeam, true, 0);
+  player.mesh = paint === null ? teamCars[livery] : (paintedCars[livery + '_' + paint] || (paintedCars[livery + '_' + paint] = buildCar(myTeam))); pscene.add(player.mesh);
   const fl = makeFlame(); player.mesh.add(fl); player.mesh.userData.flame = fl;
   const rivals = [];
   for (let t = 0; t < TEAMS.length; t++) {
@@ -2115,11 +2120,11 @@ function updateHud(dt) {
   EL.kmh.textContent = Math.round(p.v * 3.6);
   EL.rpmBar.style.width = (clamp(p.rpm || 0, 0, 1) * 100).toFixed(1) + '%';
   const nit = clamp(p.nitro, 0, 100);
-  EL.nitroTxt.textContent = Math.round(nit) + '%'; EL.nitroBar.style.width = nit.toFixed(1) + '%';
+  EL.nitroTxt.textContent = Math.round(nit) + '%'; setSegs(EL.nitroBar, nit);
   EL.barNitro.classList.toggle('boost', !!p.boost);
   const ty = clamp(p.tyre, 0, 100), fu = clamp(p.fuel, 0, 100);
-  EL.tyreTxt.textContent = Math.round(ty) + '%'; EL.tyreBar.style.width = ty.toFixed(1) + '%';
-  EL.fuelTxt.textContent = Math.round(fu) + '%'; EL.fuelBar.style.width = fu.toFixed(1) + '%';
+  EL.tyreTxt.textContent = Math.round(ty) + '%'; setSegs(EL.tyreBar, ty);
+  EL.fuelTxt.textContent = Math.round(fu) + '%'; setSegs(EL.fuelBar, fu);
   EL.tyreBar.style.filter = ty < 35 ? 'saturate(.4) brightness(.9)' : ''; EL.fuelBar.style.filter = fu < 15 ? 'saturate(.4) brightness(.8)' : '';
   // pit box
   if (p.inPit && p.pitPhase !== 'none') {
@@ -2160,7 +2165,7 @@ function updateBoard() {
 /* ============================ 13. UI / INPUT / LOOP =================== */
 const ovEl = $('ov');
 const UI = { screen: 'menu' };
-function show(html) { ovEl.innerHTML = html; ovEl.classList.remove('hide'); }
+function show(html) { ovEl.classList.remove('home', 'side'); ovEl.innerHTML = html; ovEl.classList.remove('hide'); }
 function hideOv() { ovEl.classList.add('hide'); ovEl.innerHTML = ''; }
 
 // top-down outline of the selected circuit
@@ -2178,7 +2183,7 @@ function drawTrackPreview() {
   x.beginPath(); for (let s = PIT.in0; s <= PIT.out1; s += 4) { T.place(s, PIT.laneD * smooth(PIT.in0, PIT.in1, s) * (1 - smooth(PIT.out0, PIT.out1, s)), p); x.lineTo(X(p.x), Z(p.z)); }
   x.strokeStyle = '#25e0ff'; x.lineWidth = 3; x.stroke();
   T.place(START_S, 0, p); x.fillStyle = '#fff'; x.beginPath(); x.arc(X(p.x), Z(p.z), 8, 0, TAU); x.fill();
-  x.font = '600 20px Rajdhani, sans-serif'; x.textAlign = 'left'; x.fillText((T.L / 1000).toFixed(2) + ' km', 6, H - 6);
+  x.font = '600 20px Barlow, sans-serif'; x.textAlign = 'left'; x.fillText((T.L / 1000).toFixed(2) + ' km', 6, H - 6);
   x.textAlign = 'right'; x.fillText('● Start   ━ Pit lane (blue)', W - 6, H - 6);
 }
 
@@ -2187,50 +2192,17 @@ function openMenu() {
   hideOv(); setupCars(); resetCamera();
   $('hud').classList.add('off'); $('pitbox').classList.remove('show'); $('toast').classList.remove('show');
   const s = SAVE;
-  const teamChips = TEAMS.map((t, i) => '<button class="chip sw' + (i === s.livery ? ' on' : '') + '" data-team="' + i + '" title="' + t.name + '"><i style="background:' + t.css + '"></i>' + t.short + ' ' + t.num + '</button>').join('');
   const lapChips = [3, 5, 7].map(l => '<button class="chip' + (l === s.laps ? ' on' : '') + '" data-laps="' + l + '">' + l + ' LAPS · ×' + LAP_FACTOR[l] + '</button>').join('');
   const trkChips = TRACK_DEFS.map((t, i) => '<button class="trk' + (i === TRACK_IDX ? ' on' : '') + '" data-track="' + i + '" style="--tc:' + t.css + '"><span class="tdot"></span><span class="tn">' + t.name + '</span><span class="ts"><b>' + t.km + ' KM</b> · ' + t.tag + '</span></button>').join('');
-  const html = '<div class="panel">' +
-    '<div class="mhead">' +
-      '<div class="mhL"><div class="kicker">FORMULA GRAND PRIX · 8 CARS · 7 RIVALS</div>' +
-      '<h1 class="title">PIXEL <span>GP</span></h1>' +
-      '<p class="sub">Real 3D grand prix racing — racing-line AI, pit strategy, nitro boost and a garage to spend your prize coins.</p></div>' +
-      '<div class="mhR"><div class="wallet">' + s.coins + ' COINS</div><span class="chip" style="cursor:default">TOP SPEED ' + Math.round((86 + 1.15 * s.up.engine) * 1.06 * 3.6) + ' KM/H</span></div>' +
-    '</div>' +
-    '<div class="menuGrid"><div>' +
-      '<div class="lbl" style="margin-top:0">SELECT CIRCUIT</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
-      '<canvas id="mPreview" width="640" height="300" style="display:block;width:100%;max-width:320px;margin:8px auto"></canvas>' +
-      '<div class="lbl">SELECT YOUR LIVERY</div><div class="chips teamChips" id="mTeams">' + teamChips + '</div>' +
-      '<div class="lbl">RACE DISTANCE</div><div class="chips" id="mLaps">' + lapChips + '</div>' +
-    '</div>' +
-    '<div class="box"><h3>CONTROLS</h3><div class="keys">' +
-      '<kbd>▲ / W</kbd><span>Throttle</span>' +
-      '<kbd>▼ / S</kbd><span>Brake</span>' +
-      '<kbd>◀ ▶ / A D</kbd><span>Steer</span>' +
-      '<kbd>SPACE</kbd><span>Nitro boost</span>' +
-      '<kbd>X + STEER</kbd><span>Drift</span>' +
-      '<kbd>P / ESC</kbd><span>Pause</span>' +
-      '<kbd>M / F</kbd><span>Mute · Fullscreen</span>' +
-    '</div>' +
-    '<h3 style="margin-top:13px">RACE DAY</h3>' +
-    '<div class="sub rd">You start P8 on the grid. Follow the rubbered racing line, brake for the corners and fire nitro on the straights. Tyres and fuel wear out — <b style="color:#ffd23f">keep left into the pit lane</b> to change both in one stop. Finish as high as you can to earn coins, then upgrade engine, nitro, grip and pit crew in the garage.</div>' +
-    '</div></div>' +
-    '<div class="stats6">' +
-      '<div class="stat"><b>' + (s.bestRank <= 8 ? 'P' + s.bestRank : '—') + '</b><span>BEST FINISH</span></div>' +
-      '<div class="stat"><b>' + s.wins + '</b><span>WINS</span></div>' +
-      '<div class="stat"><b>' + (s.bestLap > 0 ? fmtTime(s.bestLap) : '--') + '</b><span>BEST LAP</span></div>' +
-      '<div class="stat"><b>' + s.races + '</b><span>RACES</span></div>' +
-      '<div class="stat"><b>' + (s.up.engine + s.up.nitro + s.up.grip + s.up.pit) + '</b><span>CAR LEVEL</span></div>' +
-      '<div class="stat"><b>' + s.coins + '</b><span>COINS</span></div>' +
-    '</div>' +
-    '<div class="mfoot">' +
-      '<div class="hint">PRESS <kbd>ENTER</kbd> TO START · TUNE YOUR CAR IN THE GARAGE</div>' +
-      '<div class="rowbtns" style="margin:0">' +
-        '<button class="btn ghost" id="mGarage">🔧 GARAGE</button>' +
-        '<button class="btn" id="mStart">▶ START RACE</button>' +
-      '</div>' +
-    '</div></div>';
-  show(html);
+  const keyHelp = [['W / ▲', 'Throttle'], ['S / ▼', 'Brake'], ['A D / ◀ ▶', 'Steer'], ['Space', 'Nitro'], ['X + steer', 'Drift'], ['P / Esc', 'Pause'], ['M / F', 'Mute, fullscreen']].map(k => '<kbd>' + k[0] + '</kbd><span>' + k[1] + '</span>').join('');
+  const html = '<div class="home-menu"><h1 class="title">PIXEL <span>GP</span></h1>' +
+    '<p class="sub">' + s.coins + ' coins. Best finish ' + (s.bestRank <= 8 ? 'P' + s.bestRank : '—') + ', wins ' + s.wins + '.</p>' +
+    '<div class="lbl">Circuit</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
+    '<canvas id="mPreview" width="640" height="300"></canvas>' +
+    '<div class="lbl">Race distance</div><div class="chips" id="mLaps">' + lapChips + '</div>' +
+    '<details><summary>How to play</summary><div class="keys">' + keyHelp + '</div><p class="sub">Keep left into the pit lane for new tyres and fuel. Win coins and spend them in the garage.</p></details></div>' +
+    '<div class="home-actions"><button class="btn" id="mStart">Start race</button><button class="btn ghost" id="mGarage">Garage</button></div>';
+  show(html); ovEl.classList.add('home');
   drawTrackPreview();
   $('mStart').onclick = () => { audioInit(); startRace(); };
   $('mGarage').onclick = () => { audioInit(); openGarage(); };
@@ -2240,11 +2212,6 @@ function openMenu() {
     SAVE.track = idx; saveGame(); sfx(640, .07, 'square', .04);
     loadTrack(idx); setupCars(); resetCamera(); drawTrackPreview();
     ovEl.querySelectorAll('#mTracks .trk').forEach(q => q.classList.toggle('on', q === b));
-  });
-  ovEl.querySelectorAll('#mTeams .chip').forEach(b => b.onclick = () => {
-    SAVE.livery = +b.dataset.team | 0; saveGame(); sfx(520, .06, 'square', .04);
-    setupCars(); resetCamera();
-    ovEl.querySelectorAll('#mTeams .chip').forEach(q => q.classList.toggle('on', q === b));
   });
   ovEl.querySelectorAll('#mLaps .chip').forEach(b => b.onclick = () => {
     SAVE.laps = +b.dataset.laps | 0; saveGame(); sfx(600, .06, 'square', .04);
@@ -2256,6 +2223,7 @@ function openMenu() {
 function openGarage() {
   G.state = 'menu'; G.paused = false; UI.screen = 'garage';
   $('hud').classList.add('off');
+  setupCars(); resetCamera();
   renderGarage();
 }
 function renderGarage() {
@@ -2275,9 +2243,15 @@ function renderGarage() {
   }
   const html = '<div class="panel"><div class="ghead"><div><div class="kicker">TEAM GARAGE</div><h2>CAR <span style="color:var(--gold)">UPGRADES</span></h2></div>' +
     '<div class="rowbtns" style="margin:0"><div class="wallet">' + s.coins + ' COINS</div><button class="btn ghost sm" id="gBack">◀ BACK</button></div></div>' +
-    '<div class="upgrid">' + cards + '</div>' +
+    '<div class="lbl">Team livery</div><div class="chips" id="gTeams">' + TEAMS.map((t, i) => '<button class="chip sw' + (i === s.livery ? ' on' : '') + '" data-team="' + i + '"><i style="background:' + t.css + '"></i>' + t.short + ' ' + t.num + '</button>').join('') + '</div>' +
+    '<div class="lbl">Body colour</div><div class="chips" id="gPaint">' + PAINTS.map(p => '<button class="chip sw' + (p[1] === (s.paint ?? null) ? ' on' : '') + '" data-paint="' + (p[1] ?? '') + '"><i style="background:' + (p[1] === null ? TEAMS[s.livery].css : hex(p[1])) + '"></i>' + p[0] + '</button>').join('') + '</div>' +
+    '<div class="lbl">Upgrades</div><div class="upgrid">' + cards + '</div>' +
     '<p class="sub" style="margin-top:16px;font-size:13px">Win coins in every race: P1 pays the most, longer races multiply the reward (×1.4 for 5 laps, ×1.8 for 7 laps) and the fastest lap adds +80. Upgrades apply to every race instantly.</p></div>';
-  show(html);
+  const keep = ovEl.querySelector('.panel'), y = keep ? keep.scrollTop : 0;
+  show(html); ovEl.classList.add('side'); ovEl.querySelector('.panel').scrollTop = y;
+  const restyle = () => { saveGame(); sfx(520, .06, 'square', .04); setupCars(); resetCamera(); renderGarage(); };
+  ovEl.querySelectorAll('#gTeams .chip').forEach(b => b.onclick = () => { SAVE.livery = +b.dataset.team; restyle(); });
+  ovEl.querySelectorAll('#gPaint .chip').forEach(b => b.onclick = () => { SAVE.paint = b.dataset.paint === '' ? null : +b.dataset.paint; restyle(); });
   $('gBack').onclick = () => { sfx(420, .07, 'square', .04); openMenu(); };
   ovEl.querySelectorAll('.buy').forEach(b => b.onclick = () => buyUpgrade(b.dataset.up));
   UI.screen = 'garage';
@@ -2425,3 +2399,11 @@ loadTrack(SAVE.track | 0);
 resetCamera();
 openMenu();
 requestAnimationFrame(loop);
+
+// 10-block gauges: blocks 1-3 red, 4-7 yellow, 8-10 green; they empty from the green end
+function setSegs(bar, pct) {
+  const t = bar.parentNode;
+  if (!t.segs) { t.innerHTML = '<s></s>'.repeat(10); t.segs = [...t.children]; t.appendChild(bar); }
+  const lit = Math.ceil(pct / 10 - 0.001);
+  t.segs.forEach((e, i) => e.classList.toggle('on', i < lit));
+}
