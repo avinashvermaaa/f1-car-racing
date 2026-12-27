@@ -1,5 +1,5 @@
 /* =====================================================================
-   PIXEL GP — FORMULA GRAND PRIX
+   f1gpbrowser — FORMULA GRAND PRIX
    3D F1-style racing game built on three.js (r128)
    Sections: 1 utils/track · 2 textures · 3 renderer · 4 car loft meshes
              5 track meshes · 6 audio · 7 input · 8 AI · 9 physics
@@ -336,7 +336,7 @@ const TEX = {};
   const SPONSORS = [
     ['VELOCITA', '#d81e2c', '#ffffff', '#ffd23f'], ['APEX ENERGY', '#0c1220', '#ffd23f', '#ff3b46'],
     ['NITROX', '#06304a', '#25e0ff', '#e8fbff'], ['QUANTUM', '#143c22', '#8dff5a', '#ffffff'],
-    ['TURBINE', '#ffd23f', '#14101f', '#e0242f'], ['PIXEL BANK', '#1a2a6c', '#ffffff', '#25e0ff'],
+    ['TURBINE', '#ffd23f', '#14101f', '#e0242f'], ['F1GP BANK', '#1a2a6c', '#ffffff', '#25e0ff'],
     ['AEROLUX', '#f0f0f0', '#e0242f', '#14101f'], ['STRATOS', '#ff7a00', '#14101f', '#ffffff'],
     ['KINETIC', '#5a1ea8', '#ffffff', '#ffd23f'], ['ORBIT OIL', '#0a0d14', '#ff7a1a', '#ffffff'],
     ['HELIX TYRES', '#e0242f', '#ffd23f', '#ffffff'], ['NOVA AIR', '#00a6b8', '#ffffff', '#06304a']
@@ -422,7 +422,7 @@ const TEX = {};
       x.fillStyle = '#e0242f'; x.fillRect(0, 0, w, 8);
       x.fillStyle = '#25e0ff'; x.fillRect(0, h - 8, w, 8);
       x.font = '900 30px "Arial Black", Arial, sans-serif'; x.textBaseline = 'middle'; x.textAlign = 'center';
-      const items = ['PIXEL GP', 'PIT WALL', 'VELOCITA', 'PIT WALL', 'NITROX', 'PIT WALL', 'QUANTUM', 'PIT WALL'];
+      const items = ['F1GPBROWSER', 'PIT WALL', 'VELOCITA', 'PIT WALL', 'NITROX', 'PIT WALL', 'QUANTUM', 'PIT WALL'];
       for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#9fb3d4' : '#ffd23f'; x.fillText(items[i], i * 128 + 64, 34); }
       x.fillStyle = 'rgba(255,255,255,.14)'; for (let i = 1; i < 8; i++) x.fillRect(i * 128 - 1, 8, 2, h - 16);
     });
@@ -486,14 +486,18 @@ const TEX = {};
   })();
 
   // ---------- wheel (tyre + rim + coloured band) ----------
-  TEX.wheel = (function () {
+  const _wheelTexCache = {};
+  TEX.wheelFor = function (ringHex) {
+    const key = (ringHex >>> 0).toString(16).padStart(6, '0');
+    if (_wheelTexCache[key]) return _wheelTexCache[key];
+    const col = '#' + key;
     const c = cv(128, 128, (x, w, h) => {
       x.fillStyle = '#0c0d11'; x.fillRect(0, 0, w, h);
       x.translate(64, 64);
       // sidewall rings
       x.fillStyle = '#15161b'; x.beginPath(); x.arc(0, 0, 62, 0, TAU); x.fill();
       x.strokeStyle = '#2a2c33'; x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 57, 0, TAU); x.stroke();
-      x.strokeStyle = '#d81e2c'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 46, 0, TAU); x.stroke();
+      x.strokeStyle = col; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 46, 0, TAU); x.stroke();
       x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2; x.setLineDash([4, 5]); x.beginPath(); x.arc(0, 0, 53, 0, TAU); x.stroke(); x.setLineDash([]);
       // rim
       const g = x.createRadialGradient(-6, -6, 2, 0, 0, 38); g.addColorStop(0, '#e8ecf2'); g.addColorStop(.6, '#9aa3b2'); g.addColorStop(1, '#3c4250');
@@ -503,8 +507,46 @@ const TEX = {};
       for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; x.beginPath(); x.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); x.lineTo(Math.cos(a) * 34, Math.sin(a) * 34); x.stroke(); }
       x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(0, 0, 9, 0, TAU); x.fill(); x.fillStyle = '#12141a'; x.beginPath(); x.arc(0, 0, 4, 0, TAU); x.fill();
     });
-    return tex(c, false, false);
+    const t = tex(c, false, false);
+    _wheelTexCache[key] = t;
+    return t;
+  };
+  TEX.wheel = TEX.wheelFor(0xe0242f);
+
+  // ---------- pit entry chevron / arrow road decal ----------
+  TEX.pitArrow = (function () {
+    const c = cv(128, 256, (x, w, h) => {
+      x.clearRect(0, 0, w, h);
+      x.strokeStyle = '#ffd23f'; x.lineWidth = 10; x.lineCap = 'round'; x.lineJoin = 'round';
+      for (let i = 0; i < 3; i++) {
+        const y = 55 + i * 72;
+        x.beginPath(); x.moveTo(22, y + 36); x.lineTo(w / 2, y); x.lineTo(w - 22, y + 36); x.stroke();
+      }
+    });
+    return tex(c, false, true);
   })();
+
+  // ---------- dotted slip-road blend line ----------
+  TEX.pitDash = (function () {
+    const c = cv(64, 128, (x, w, h) => {
+      x.clearRect(0, 0, w, h);
+      x.fillStyle = 'rgba(255,255,255,.92)';
+      x.fillRect(14, 8, 36, 56);
+    });
+    return tex(c, false, true);
+  })();
+
+  // ---------- painted PIT IN / PIT EXIT road label ----------
+  TEX.makeRoadLabel = function (text, bgCol, fgCol) {
+    const c = cv(256, 128, (x, w, h) => {
+      x.fillStyle = bgCol; x.fillRect(0, 0, w, h);
+      x.strokeStyle = '#fff'; x.lineWidth = 6; x.strokeRect(6, 6, w - 12, h - 12);
+      x.fillStyle = fgCol; x.font = '900 46px "Arial Black", Arial, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(text, w / 2, h / 2 + 2);
+    });
+    return tex(c, false, false);
+  };
 
   // ---------- blob shadow ----------
   TEX.shadow = (function () {
@@ -533,7 +575,7 @@ const TEX = {};
       x.fillStyle = accent; x.fillRect(w * .9, 0, w * .035, h);
       // tiny sponsor marks
       x.fillStyle = 'rgba(255,255,255,.85)'; x.font = '900 11px Arial, sans-serif'; x.textAlign = 'center';
-      x.fillText('PIXEL GP', w * .3, h * .955); x.fillText('NITROX', w * .3, h * .05);
+      x.fillText('F1GPBROWSER', w * .3, h * .955); x.fillText('NITROX', w * .3, h * .05);
       // gloss streaks
       const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.2, 'rgba(255,255,255,0)'); g.addColorStop(.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
@@ -771,12 +813,39 @@ function rodMesh(a, b, r, mat) {
 }
 const WHEEL_TREAD = new THREE.MeshLambertMaterial({ color: 0x131419 });
 const WHEEL_SIDE = new THREE.MeshLambertMaterial({ map: TEX.wheel });
-function makeWheel(width) {
+function makeWheel(width, sideMat) {
   const pivot = new THREE.Group();
   const g = new THREE.CylinderGeometry(0.36, 0.36, width, 20, 1, false); g.rotateZ(Math.PI / 2);
-  const mesh = new THREE.Mesh(g, [WHEEL_TREAD, WHEEL_SIDE, WHEEL_SIDE]);
+  const mesh = new THREE.Mesh(g, [WHEEL_TREAD, sideMat || WHEEL_SIDE, sideMat || WHEEL_SIDE]);
   pivot.add(mesh); pivot.userData.mesh = mesh;
   return pivot;
+}
+function makeNamePlateTex(text, bgHex, fgHex) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const x = c.getContext('2d');
+  x.fillStyle = bgHex || '#111622'; x.fillRect(0, 0, 256, 64);
+  x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 256, 5); x.fillRect(0, 59, 256, 5);
+  x.fillStyle = fgHex || '#ffffff';
+  const label = (text || 'YOU').slice(0, 12).toUpperCase();
+  const fs = label.length > 9 ? 28 : label.length > 6 ? 34 : 40;
+  x.font = '900 ' + fs + 'px "Arial Black", Impact, Arial, sans-serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(label, 128, 33);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+function setCarTyreColor(mesh, ringHex) {
+  if (!mesh || !mesh.userData || !mesh.userData.wheelSideMat) return;
+  mesh.userData.wheelSideMat.map = TEX.wheelFor(ringHex != null ? ringHex : 0xe0242f);
+  mesh.userData.wheelSideMat.needsUpdate = true;
+}
+function setCarNamePlate(mesh, name, team) {
+  if (!mesh || !mesh.userData || !mesh.userData.namePlate) return;
+  const np = mesh.userData.namePlate;
+  if (!name) { np.visible = false; return; }
+  if (np.material.map) np.material.map.dispose();
+  np.material.map = makeNamePlateTex(name, '#0b101b', '#ffffff');
+  np.material.needsUpdate = true;
+  np.visible = true;
 }
 
 const BODY_ST = [
@@ -841,6 +910,10 @@ function buildCar(team) {
   // rain light
   const lightMat = new THREE.MeshBasicMaterial({ color: 0x5a0b0b });
   add(new THREE.BoxGeometry(.07, .075, .045), lightMat, 0, .46, -2.345);
+  // rear wing driver nameplate (faces -Z toward chase camera)
+  const namePlateMat = new THREE.MeshBasicMaterial({ map: null, side: THREE.DoubleSide });
+  const namePlate = add(new THREE.PlaneGeometry(1.04, 0.25), namePlateMat, 0, 0.855, -2.86, 0, Math.PI, 0);
+  namePlate.visible = false;
   // suspension rods (part of sprung body)
   for (const s of [1, -1]) {
     for (const [z, fz] of [[1.78, 1.72], [-1.86, -1.76]]) {
@@ -848,15 +921,16 @@ function buildCar(team) {
       tilt.add(rodMesh([s * .30, .45, fz - .03], [s * .80, .43, z], .022, carbon));
     }
   }
-  // wheels (unsprung, attached to root)
+  // wheels (unsprung, attached to root) — per-car sidewall material for custom tyre colours
+  const wheelSideMat = new THREE.MeshLambertMaterial({ map: TEX.wheel });
   const wheels = [];
   for (const [x, z, w, front] of [[.83, 1.78, .32, 1], [-.83, 1.78, .32, 1], [.84, -1.86, .40, 0], [-.84, -1.86, .40, 0]]) {
-    const pv = makeWheel(w); pv.position.set(x, .36, z); pv.userData.front = front; root.add(pv); wheels.push(pv);
+    const pv = makeWheel(w, wheelSideMat); pv.position.set(x, .36, z); pv.userData.front = front; root.add(pv); wheels.push(pv);
   }
   // soft blob shadow
   const sh = new THREE.Mesh(GEO.shadow, new THREE.MeshBasicMaterial({ map: TEX.shadow, transparent: true, depthWrite: false, opacity: .95 }));
   sh.rotation.x = -Math.PI / 2; sh.position.set(0, .055, -.05); sh.renderOrder = 2; root.add(sh);
-  root.userData = { tilt, wheels, lightMat, team, spin: 0 };
+  root.userData = { tilt, wheels, lightMat, team, spin: 0, wheelSideMat, namePlate };
   return root;
 }
 
@@ -969,6 +1043,53 @@ function buildWorld() {
   addRibbon(PIT.in0, PIT.in1, { dL: PIT.maxD, dR: (s, ss, t) => lerp(HALF_W, PIT.wallD, smooth(PIT.in0, PIT.in1, s)), yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   addRibbon(PIT.in1, PIT.out0, { dL: PIT.maxD, dR: PIT.wallD, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   addRibbon(PIT.out0, PIT.out1, { dL: PIT.maxD, dR: (s, ss, t) => lerp(PIT.wallD, HALF_W, smooth(PIT.out0, PIT.out1, s)), yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
+  // ---- pit entry advance markings BEFORE PIT.in0 ----
+  const pitArrowMat = new THREE.MeshBasicMaterial({ map: TEX.pitArrow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, opacity: .95 });
+  const pitDashMat = new THREE.MeshBasicMaterial({ map: TEX.pitDash, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, opacity: .95 });
+  const pitInLblTex = TEX.makeRoadLabel('PIT IN', '#111622', '#ffd23f'); ENV.ownedTex.push(pitInLblTex);
+  const pitExitLblTex = TEX.makeRoadLabel('PIT EXIT', '#111622', '#25e0ff'); ENV.ownedTex.push(pitExitLblTex);
+  // lead-in dashed line guiding left toward pit entry (s = PIT.in0 - 65 .. PIT.in0)
+  addRibbon(PIT.in0 - 65, PIT.in0, {
+    dL: s => lerp(4.2, HALF_W + 0.1, smooth(PIT.in0 - 65, PIT.in0, s)) + 0.28,
+    dR: s => lerp(4.2, HALF_W + 0.1, smooth(PIT.in0 - 65, PIT.in0, s)) - 0.28,
+    yL: .032, yR: .032, vPerM: 1 / 6, step: 1.5
+  }, pitDashMat, 2);
+  // painted yellow chevrons leading into the pit lane
+  for (const sC of [PIT.in0 - 46, PIT.in0 - 24, PIT.in0 - 2]) {
+    const dc = lerp(5.4, HALF_W + 1.5, smooth(PIT.in0 - 55, PIT.in0 + 4, sC));
+    addRibbon(sC - 5.5, sC + 5.5, { dL: dc + 1.65, dR: dc - 1.65, yL: .033, yR: .033, vPerM: 1 / 11, step: 1.5 }, pitArrowMat, 2);
+  }
+  // PIT IN road label near the mouth
+  addRibbon(PIT.in0 + 2, PIT.in0 + 10, { dL: HALF_W + 4.4, dR: HALF_W + 0.4, yL: .034, yR: .034, step: 1.5 },
+    new THREE.MeshBasicMaterial({ map: pitInLblTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 3);
+  // roadside pit distance boards on the left side before pit entry
+  const pitSignPostMat = new THREE.MeshLambertMaterial({ color: 0x222938 });
+  for (const [offS, lbl, bg] of [[PIT.in0 - 55, 'PIT 50M', '#d81e2c'], [PIT.in0 - 28, 'PIT 25M', '#ff8a1f'], [PIT.in0 - 4, 'PIT IN →', '#19a84b']]) {
+    const sTex = TEX.makeRoadLabel(lbl, bg, '#ffffff'); ENV.ownedTex.push(sTex);
+    const sp = TRACK.sample(mod(offS, TRACK.L), {});
+    const grp = new THREE.Group();
+    grp.position.set(sp.x + sp.nx * (HALF_W + 2.8), 0, sp.z + sp.nz * (HALF_W + 2.8));
+    grp.rotation.y = sp.yaw;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(.18, 2.2, .18), pitSignPostMat); post.position.set(0, 1.1, 0); grp.add(post);
+    const brd = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.15), new THREE.MeshBasicMaterial({ map: sTex, side: THREE.DoubleSide }));
+    brd.position.set(0, 2.45, 0); brd.rotation.y = Math.PI; grp.add(brd);
+    WGRP.add(grp);
+  }
+  // ---- pit exit slip road WITH dotted blend marks AFTER PIT.out0 ----
+  const slipEnd = PIT.out1 + 52;
+  addRibbon(PIT.out1, slipEnd, {
+    dL: s => lerp(HALF_W + 3.4, HALF_W, smooth(PIT.out1, slipEnd, s)),
+    dR: HALF_W - 0.1, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5
+  }, pitMat, 1);
+  // dotted white blend line separating slip road from main racing line
+  addRibbon(PIT.out0 + 4, slipEnd, {
+    dL: s => lerp(PIT.wallD, HALF_W + 0.05, smooth(PIT.out0 + 4, slipEnd, s)) + 0.25,
+    dR: s => lerp(PIT.wallD, HALF_W + 0.05, smooth(PIT.out0 + 4, slipEnd, s)) - 0.25,
+    yL: .034, yR: .034, vPerM: 1 / 5.5, step: 1.4
+  }, pitDashMat, 2);
+  // painted PIT EXIT label at mouth of slip road
+  addRibbon(PIT.out0 + 8, PIT.out0 + 16, { dL: HALF_W + 4.4, dR: HALF_W + 0.6, yL: .034, yR: .034, step: 1.5 },
+    new THREE.MeshBasicMaterial({ map: pitExitLblTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 3);
   // pit wall (between track and pit lane)
   addRibbon(PIT.in1, PIT.out0, { dL: 14.3, dR: 14.05, yL: .03, yR: .03, step: 1.5 }, new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide }), 2);
   addRibbon(PIT.in1 - 1, PIT.out0 + 1, { dL: PIT.wallD, dR: PIT.wallD, yL: 0.02, yR: 1.02, wall: true, uPerM: 1 / 16, step: 1.5 },
@@ -998,7 +1119,7 @@ function buildWorld() {
   const postL = PIT.maxD + 1, postR = -(HALF_W + 4);
   for (const px of [postL, postR]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.55, 6.6, .55), postMat); p.position.set(px, 3.3, 0); gantry.add(p); }
   const beam = new THREE.Mesh(new THREE.BoxGeometry(postL - postR + .6, .9, .7), new THREE.MeshLambertMaterial({ color: 0x1a2030 })); beam.position.set((postL + postR) / 2, 6.55, 0); gantry.add(beam);
-  const signC = document.createElement('canvas'); signC.width = 512; signC.height = 80; { const x = signC.getContext('2d'); x.fillStyle = '#d81e2c'; x.fillRect(0, 0, 512, 80); x.fillStyle = '#fff'; x.font = '900 54px "Arial Black", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('PIXEL GP', 256, 43); x.fillStyle = '#ffd23f'; x.fillRect(0, 72, 512, 8); }
+  const signC = document.createElement('canvas'); signC.width = 512; signC.height = 80; { const x = signC.getContext('2d'); x.fillStyle = '#d81e2c'; x.fillRect(0, 0, 512, 80); x.fillStyle = '#fff'; x.font = '900 48px "Arial Black", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('F1GPBROWSER', 256, 43); x.fillStyle = '#ffd23f'; x.fillRect(0, 72, 512, 8); }
   const signTex = new THREE.CanvasTexture(signC); ENV.ownedTex.push(signTex);
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.15), new THREE.MeshBasicMaterial({ map: signTex }));
   sign.position.set(0, 7.55, -.36); sign.rotation.y = Math.PI; gantry.add(sign);
@@ -1059,6 +1180,7 @@ function loadTrack(idx) {
   TRACK = buildTrack(def);
   applyTheme(def.theme);
   buildWorld();
+  resetSkidMarks();
   initMinimap();
   resetCamera();
   return TRACK;
@@ -1076,7 +1198,12 @@ const TEAMS = [
   { id: 'oro', name: 'ORO SPEED', short: 'ORO', num: 10, col: 0xffc400, col2: 0x14101f, accent: 0xff5a1f, css: '#ffc400' }
 ];
 const DRIVERS = ['L. MAREK', 'A. SOREN', 'K. TANAKA', 'D. RIVERA', 'M. VOSS', 'J. OKORO', 'E. LAURENT', 'T. BRUNO'];
-const AI_SKILL = [0.975, 0.966, 0.958, 0.948, 0.938, 0.927, 0.912];
+const AI_SKILL = [1.032, 1.020, 1.008, 0.996, 0.985, 0.974, 0.962];
+const TYRE_COLS = [
+  ['Soft Red', 0xe0242f], ['Medium Yellow', 0xffd23f], ['Hard White', 0xf2f4f8],
+  ['Inter Green', 0x19c864], ['Wet Blue', 0x1e88ff], ['Hyper Pink', 0xff4fa3],
+  ['Violet', 0x9b51e0], ['Cyan', 0x25e0ff]
+];
 
 const UPGRADES = {
   engine: { name: 'ENGINE', ico: '⚙', max: 5, costs: [120, 220, 380, 600, 900], accent: '#ff5a64',
@@ -1092,7 +1219,7 @@ const UPGRADES = {
     fx: l => 'TYRE + FUEL CHANGE ' + (6.0 - 0.8 * l).toFixed(1) + 's',
     nxt: '-0.8s PIT STOP SERVICE TIME' }
 };
-const DEFAULT_SAVE = { coins: 300, up: { engine: 0, nitro: 0, grip: 0, pit: 0 }, livery: 0, laps: 3, track: 0, bestRank: 8, wins: 0, bestLap: 0, races: 0 };
+const DEFAULT_SAVE = { coins: 300, up: { engine: 0, nitro: 0, grip: 0, pit: 0 }, livery: 0, laps: 3, track: 0, bestRank: 8, wins: 0, bestLap: 0, races: 0, tyreCol: 0xe0242f };
 let SAVE = (function () {
   try {
     const raw = localStorage.getItem('pixelgp_f1_save_v1'); if (!raw) return JSON.parse(JSON.stringify(DEFAULT_SAVE));
@@ -1117,10 +1244,9 @@ function playerStats() {
 const LAP_FACTOR = { 3: 1, 5: 1.4, 7: 1.8 };
 const RANK_COINS = [700, 500, 390, 300, 230, 180, 140, 110];
 function rankCoins(rank, laps) { return Math.round(RANK_COINS[clamp(rank - 1, 0, 7)] * LAP_FACTOR[laps] / 10) * 10; }
-function aiPitLaps(laps, seed) {   // 1 to 3 stops depending on the team, never on the opening lap
-  const n = Math.min(1 + seed % 3, laps - 1), out = [];
-  for (let i = 0; i < n; i++) out.push(2 + Math.floor(i * (laps - 1) / n));
-  return out;
+function aiPitLaps(laps, seed) {   // 1 mandatory pit stop mid-race matching the player's tyre/fuel window
+  const mid = Math.max(2, Math.round(laps * 0.58));
+  return [clamp(mid + (seed % 2 === 0 ? 0 : (laps >= 5 ? -1 : 0)), 2, laps)];
 }
 
 /* ============================ 7. AUDIO ================================ */
@@ -1263,6 +1389,8 @@ function setupCars() {
   const myTeam = paint === null ? base : Object.assign({}, base, { col: paint, css: hex(paint) });
   const player = makeCar(myTeam, true, 0); player.teamIdx = livery;
   player.mesh = brand === null && paint === null ? teamCars[livery] : carFor(myTeam); pscene.add(player.mesh);
+  setCarTyreColor(player.mesh, SAVE.tyreCol != null ? SAVE.tyreCol : 0xe0242f);
+  setCarNamePlate(player.mesh, SAVE.name || 'YOU', myTeam);
   const fl = makeFlame(); player.mesh.add(fl); player.mesh.userData.flame = fl;
   const rivals = [];
   for (let t = 0; t < TEAMS.length; t++) {
@@ -1270,9 +1398,12 @@ function setupCars() {
     const aiIdx = rivals.length, team = brand === null ? TEAMS[t] : BRANDS[(brand + 1 + aiIdx) % BRANDS.length];
     const c = makeCar(team, false, aiIdx); c.teamIdx = t;
     c.mesh = brand === null ? teamCars[t] : carFor(team); scene.add(c.mesh);
-    c.aiPitLaps = aiPitLaps(laps, aiIdx + livery); c.aiPitTime = 4.0 + (aiIdx % 3) * 0.35;
+    setCarTyreColor(c.mesh, TYRE_COLS[aiIdx % 3][1]);
+    setCarNamePlate(c.mesh, null);
+    c.aiPitLaps = aiPitLaps(laps, aiIdx + livery); c.aiPitTime = 3.2 + (aiIdx % 3) * 0.3;
     rivals.push(c);
   }
+  resetSkidMarks();
   G.cars = [...rivals, player]; G.rivals = rivals; G.player = player;
   rivals.forEach((c, i) => placeOnGrid(c, i));
   placeOnGrid(player, 7);
@@ -1322,9 +1453,8 @@ function aiUpdate(c, dt) {
   let vt = TRACK.vpAt(s + 4 + c.v * 0.06) * c.skill;
   if (c.aiPitMode === 0 && P && !P.finished && G.state === 'race') {
     const delta = P.prog - c.prog;
-    vt *= 1 + clamp(delta / 3600, -0.022, 0.03);
+    vt *= 1 + clamp(delta / 1800, -0.015, 0.065);
   }
-  vt *= 0.997;
   if (c.aiPitMode === 1) {
     if (s < PIT.in0 + 2) vt = Math.min(vt, Math.sqrt(PIT.limit * PIT.limit + 2 * 24 * Math.max(0, PIT.in0 + 2 - s)));
     else vt = PIT.limit;
@@ -1394,13 +1524,13 @@ function aiUpdate(c, dt) {
   if (c.aiPitMode === 2 && c.aiStopDone && s > PIT.out0) c.aiPitMode = 3;
   c.aiHold = frozen;
   if (!frozen) {
-    const aAcc = 11.5 * c.skill * (0.55 + 0.45 * (1 - clamp(c.v / 92, 0, 1)));
+    const aAcc = 13.8 * c.skill * (0.62 + 0.38 * (1 - clamp(c.v / 96, 0, 1)));
     if (c.v < vt) c.v = Math.min(vt, c.v + aAcc * dt);
-    else c.v = Math.max(vt, c.v - (vt < c.v - 8 ? 27 : 15) * dt);
+    else c.v = Math.max(vt, c.v - (vt < c.v - 8 ? 29 : 16) * dt);
     c.prog += c.v * dt; c.s = mod(c.prog + START_S, L);
   }
   c.latV = lerp(c.latV, (c.d - prevD) / Math.max(dt, 1e-4), 0.4);
-  c.v = clamp(c.v, 0, 100);
+  c.v = clamp(c.v, 0, 108);
   c.thr = frozen ? 0 : (c.v < vt ? 1 : 0); c.brk = frozen ? 1 : (c.v > vt + 0.5 ? 1 : 0);
   c.boost = false;
 }
@@ -1451,7 +1581,10 @@ function placeCarMesh(c, dt) {
           c.dustT = (c.dustT || 0) + dt * 24;
           while (c.dustT >= 1) { c.dustT -= 1; spawnParticle(c.x - Math.sin(c.yaw) * 1.9, c.z - Math.cos(c.yaw) * 1.9, 'dust', {}); }
         }
-      } else { c.smokeAcc = 0; c.dustT = 0; }
+        // persistent black rubber drift / skid marks on the road
+        const doSkid = (rate > 1.2 && v > 6 && c.offTrack < 0.5) || (Math.abs(c.driftA || 0) > 0.08 && v > 10 && c.offTrack < 0.5);
+        updateCarSkidMarks(c, doSkid, mode === 'lock');
+      } else { c.smokeAcc = 0; c.dustT = 0; c.prevSkid = null; }
     } else {
       const v = c.v;
       let rate = 0, mode = 'spin';
@@ -1501,10 +1634,12 @@ function playerPit(c, dt, st) {
   } else if (c.pitPhase === 'service') vT = 0;
   // lateral autopilot to lane centre
   const leaving = c.pitPhase === 'release' || c.pitPhase === 'passed';
-  const merge = leaving ? smooth(PIT.out0 - 2, PIT.out1 - 8, s) : 0;   // steer back to the road after the pit wall ends
-  const tgtD = lerp(pitPathD(s, stopS), 5.5, merge);
-  const kd = clamp((tgtD - c.d) * 4, -9, 9) * clamp(c.v / 5, 0, 1);
-  c.d = clamp(c.d + kd * dt, merge > 0 ? 0 : PIT.wallD + 0.55, PIT.maxD - 0.95);
+  // smoothly guide down the fast lane until PIT.out0, then blend onto the main track slip road
+  const merge = leaving ? smooth(PIT.out0 - 2, PIT.out1 - 3, s) : 0;
+  const tgtD = lerp(pitPathD(s, stopS), 4.6, merge);
+  const kd = clamp((tgtD - c.d) * 5.2, -10, 10) * clamp(c.v / 4, 0, 1);
+  const minD = (s >= PIT.out0 - 1 && leaving) ? -HALF_W + 1.5 : PIT.wallD + 0.55;
+  c.d = clamp(c.d + kd * dt, minD, PIT.maxD - 0.95);
   c.phi = clamp(Math.atan2(kd, Math.max(c.v, 4)), -0.35, 0.35);
   c.psi = c.phi * 1.05; c.steer = clamp((tgtD - c.d) * 0.45, -0.3, 0.3); c.steerN = 0;
   c.latV = kd;
@@ -1519,7 +1654,7 @@ function playerPit(c, dt, st) {
   } else {
     // follow limiter / box target
     if (c.pitPhase === 'toBox' && vT <= 0 && c.v < 2.0) { c.v = 0; c.pitPhase = 'service'; c.pitTimer = 0; c.prog = Math.floor(c.prog / TRACK.L + 1e-6) * TRACK.L + stopS - START_S; }
-    else if (c.v < vT) c.v = Math.min(vT, c.v + 8.5 * dt);
+    else if (c.v < vT) c.v = Math.min(vT, c.v + 9.5 * dt);
     else c.v = Math.max(vT, c.v - (c.pitPhase === 'toBox' ? 13 : 6) * dt);
     if (c.v > 1) c.prog += c.v * dt;
     if (c.pitPhase === 'toBox') {
@@ -1535,11 +1670,11 @@ function playerPit(c, dt, st) {
   c.roll = lerp(c.roll, 0, Math.min(1, dt * 6));
   c.latAcc = 0; c.latUse = 0;
   updateGear(c);
-  // exit: hand control back to the player at the end of the exit taper
-  const clear = c.pitPhase === 'release' && c.s > stopS + 9;   // back in the fast lane: driver takes over
-  if (clear || (c.pitPhase === 'release' || c.pitPhase === 'passed') && c.s > PIT.out1 - 3.5) {
+  // exit: keep autopilot until the car has merged safely past the pit wall onto the main track
+  if ((c.pitPhase === 'release' || c.pitPhase === 'passed') && c.s >= PIT.out1 - 3.5) {
     c.pitDone = true;
     c.inPit = false; c.pitPhase = 'none';
+    c.d = clamp(c.d, -HALF_W + 1.5, HALF_W - 1.2);
     c.psi = c.phi = c.steer = c.steerN = c.latV = 0;
     toast('PIT EXIT — YOU HAVE CONTROL', 1.4);
   }
@@ -1643,20 +1778,23 @@ function playerUpdate(c, dt, frozen) {
   c.d += c.v * Math.sin(c.phi) * dt;
   // ---- boundaries / walls ----
   let lim = trackLimits(c.s, c.d);
-  const driveOut = c.pitDone && lim.core && c.d > PIT.wallD;
-  if (driveOut) { lim.dMin = PIT.wallD + 0.55; lim.blockD = null; c.v = Math.min(c.v, PIT.limit); }
+  // only lock inside the pit lane if somehow still behind the pit wall core; once past out0 allow free merge onto main track
+  const inPitTrap = c.pitDone && lim.core && c.d > PIT.wallD;
+  if (inPitTrap) { lim.dMin = PIT.wallD + 0.55; lim.blockD = null; }
   const dHi = lim.blockD !== null ? lim.blockD - 0.55 : lim.dMax; // core pit zone: pit wall blocks the left side
   if (c.d > dHi) { c.d = dHi; hitWall(c, 1, lim, dt); }
   if (c.d < lim.dMin) { c.d = lim.dMin; hitWall(c, -1, lim, dt); }
   c.s = mod(c.prog + START_S, L);
-  // ---- tyres & fuel ----
+  // ---- tyres & fuel (scaled dynamically to race distance so 1 pit stop is required) ----
   const latUse = clamp(Math.abs(omega * c.v) / Math.max(aLatMax, 1), 0, 1.25);
   c.latUse = latUse;
   const slipUse = clamp(Math.abs(c.psi - c.phi) / 0.22, 0, 1.6);
-  let wear = (0.29 + 0.11 * c.thr + 0.58 * latUse * latUse + 0.34 * slipUse + (boosting ? 0.14 : 0)) / st.wearMul;
-  if (surface === 'grass') wear *= 0.45;
+  const targetStintSec = Math.max(36, (G.laps * L * 0.64) / 62);
+  const stintScale = 100 / targetStintSec;
+  let wear = stintScale * (0.72 + 0.28 * c.thr + 0.55 * latUse * latUse + 0.45 * slipUse + (drifting ? 0.55 : 0) + (boosting ? 0.2 : 0)) / st.wearMul;
+  if (surface === 'grass') wear *= 0.65;
   c.tyre = Math.max(0, c.tyre - wear * dt);
-  let burn = (0.40 + 0.38 * c.thr + (boosting ? 0.34 : 0)) / (1 + 0.03 * SAVE.up.engine);
+  let burn = stintScale * (0.68 + 0.42 * c.thr + (boosting ? 0.35 : 0)) / (1 + 0.03 * SAVE.up.engine);
   c.fuel = Math.max(0, c.fuel - burn * dt);
   // ---- visuals ----
   c.roll = lerp(c.roll, clamp(omega * c.v / Math.max(aLatMax, 1), -1, 1) * 0.055, Math.min(1, dt * 7));
@@ -1679,6 +1817,63 @@ function hitWall(c, side, lim, dt) {
   // point the car and its travel slightly away from the barrier so it always slides free (side: +1 left, -1 right)
   if (side * c.phi > -0.05) c.phi = -side * 0.05;
   if (side * c.psi > -0.08) c.psi = -side * 0.08;
+}
+
+/* ------------------------- drift / skid marks ------------------------- */
+const SKID_MAX = 1600;
+const SKID = { mesh: null, geo: null, pos: null, cursor: 0 };
+(function initSkidMarks() {
+  const pos = new Float32Array(SKID_MAX * 6 * 3);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setDrawRange(0, 0);
+  const mat = new THREE.MeshBasicMaterial({
+    color: 0x090a0d, transparent: true, opacity: 0.58,
+    depthWrite: false, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 2;
+  scene.add(mesh);
+  SKID.mesh = mesh; SKID.geo = geo; SKID.pos = pos;
+})();
+function resetSkidMarks() {
+  SKID.cursor = 0;
+  if (SKID.geo) {
+    SKID.pos.fill(0);
+    SKID.geo.attributes.position.needsUpdate = true;
+    SKID.geo.setDrawRange(0, 0);
+  }
+  for (const c of (G.cars || [])) c.prevSkid = null;
+}
+function pushSkidQuad(x0, z0, x1, z1, hw) {
+  const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+  if (len < 0.08 || len > 8) return;
+  const nx = -dz / len * hw, nz = dx / len * hw;
+  const y = 0.036;
+  const i = SKID.cursor * 18, p = SKID.pos;
+  p[i]     = x0 + nx; p[i + 1]  = y; p[i + 2]  = z0 + nz;
+  p[i + 3] = x0 - nx; p[i + 4]  = y; p[i + 5]  = z0 - nz;
+  p[i + 6] = x1 + nx; p[i + 7]  = y; p[i + 8]  = z1 + nz;
+  p[i + 9] = x0 - nx; p[i + 10] = y; p[i + 11] = z0 - nz;
+  p[i + 12]= x1 - nx; p[i + 13] = y; p[i + 14] = z1 - nz;
+  p[i + 15]= x1 + nx; p[i + 16] = y; p[i + 17] = z1 + nz;
+  SKID.cursor = (SKID.cursor + 1) % SKID_MAX;
+  SKID.geo.attributes.position.needsUpdate = true;
+  SKID.geo.setDrawRange(0, Math.min(SKID_MAX, Math.max(SKID.geo.drawRange.count / 6, SKID.cursor + 1)) * 6);
+}
+function updateCarSkidMarks(c, active, lock) {
+  if (!active) { c.prevSkid = null; return; }
+  const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+  const wz = lock ? 1.78 : -1.86;
+  const wxOff = lock ? 0.83 : 0.84;
+  const lx = c.x - wxOff * cy + wz * sy, lz = c.z + wxOff * sy + wz * cy;
+  const rx = c.x + wxOff * cy + wz * sy, rz = c.z - wxOff * sy + wz * cy;
+  if (c.prevSkid && c.prevSkid.lock === lock) {
+    pushSkidQuad(c.prevSkid.lx, c.prevSkid.lz, lx, lz, lock ? 0.16 : 0.22);
+    pushSkidQuad(c.prevSkid.rx, c.prevSkid.rz, rx, rz, lock ? 0.16 : 0.22);
+  }
+  c.prevSkid = { lx, lz, rx, rz, lock };
 }
 
 /* ------------------------- particles / smoke -------------------------- */
@@ -1908,8 +2103,8 @@ function updateCountdown(dt) {
     $('lights').classList.add('off');
     setBig('GO!', 'green', 1.0);
     sfx(880, .3, 'square', .08); noiseBurst(.3, .2, 1200);
-    // stagger rival launch
-    G.rivals.forEach((c, i) => { c.aiReact = 0.03 + (6 - i) * 0.025 + Math.random() * 0.12; c.lapStartT = 0; });
+    // stagger rival launch (tighter reactions for tougher racing)
+    G.rivals.forEach((c, i) => { c.aiReact = 0.01 + (6 - i) * 0.015 + Math.random() * 0.06; c.lapStartT = 0; });
     p.lapStartT = 0; p.aiReact = 0;
     if (navigator.vibrate) { try { navigator.vibrate(40); } catch (e) { } }
   }
@@ -2255,7 +2450,7 @@ function openMenu() {
   const lapChips = [3, 5, 7].map(l => '<button class="chip' + (l === s.laps ? ' on' : '') + '" data-laps="' + l + '">' + l + ' LAPS · ×' + LAP_FACTOR[l] + '</button>').join('');
   const trkChips = TRACK_DEFS.map((t, i) => '<button class="trk' + (i === TRACK_IDX ? ' on' : '') + '" data-track="' + i + '" style="--tc:' + t.css + '"><span class="tdot"></span><span class="tn">' + t.name + '</span><span class="ts"><b>' + t.km + ' KM</b> · ' + t.tag + '</span></button>').join('');
   const keyHelp = [['W / ▲', 'Throttle'], ['S / ▼', 'Brake'], ['A D / ◀ ▶', 'Steer'], ['Space', 'Nitro'], ['X + steer', 'Drift'], ['P / Esc', 'Pause'], ['M / F', 'Mute, fullscreen']].map(k => '<kbd>' + k[0] + '</kbd><span>' + k[1] + '</span>').join('');
-  const html = '<div class="home-menu"><h1 class="title">PIXEL <span>GP</span></h1>' +
+  const html = '<div class="home-menu"><h1 class="title">F1GP<span>BROWSER</span></h1>' +
     '<p class="sub">' + s.coins + ' coins. Best finish ' + (s.bestRank <= 8 ? 'P' + s.bestRank : '—') + ', wins ' + s.wins + '.</p>' +
     '<div class="lbl">Circuit</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
     '<canvas id="mPreview" width="640" height="300"></canvas>' +
@@ -2309,12 +2504,14 @@ function renderGarage() {
     '<div class="lbl">Real F1 team</div><div class="chips" id="gBrands">' + BRANDS.map((t, i) => '<button class="chip sw' + (i === (s.brand ?? 0) ? ' on' : '') + '" data-brand="' + i + '"><i style="background:' + t.css + '"></i>' + t.name + '</button>').join('') + '</div>' +
     '<div class="lbl">Your driver name</div><input id="gName" maxlength="12" placeholder="YOU" value="' + (s.name || '') + '">' +
     '<div class="lbl">Body colour</div><div class="chips" id="gPaint">' + PAINTS.map(p => '<button class="chip sw' + (p[1] === (s.paint ?? null) ? ' on' : '') + '" data-paint="' + (p[1] ?? '') + '"><i style="background:' + (p[1] === null ? BRANDS[s.brand ?? 0].css : hex(p[1])) + '"></i>' + p[0] + '</button>').join('') + '</div>' +
+    '<div class="lbl">Tyre colour</div><div class="chips" id="gTyre">' + TYRE_COLS.map(t => '<button class="chip sw' + (t[1] === (s.tyreCol ?? 0xe0242f) ? ' on' : '') + '" data-tyre="' + t[1] + '"><i style="background:' + hex(t[1]) + '"></i>' + t[0] + '</button>').join('') + '</div>' +
     '<div class="lbl">Upgrades</div><div class="upgrid">' + cards + '</div>' +
     '<p class="sub" style="margin-top:16px;font-size:13px">Win coins in every race: P1 pays the most, longer races multiply the reward (×1.4 for 5 laps, ×1.8 for 7 laps) and the fastest lap adds +80. Upgrades apply to every race instantly.</p></div>';
   const keep = ovEl.querySelector('.panel'), y = keep ? keep.scrollTop : 0;
   show(html); ovEl.classList.add('side'); ovEl.querySelector('.panel').scrollTop = y;
   const restyle = () => { saveGame(); sfx(520, .06, 'square', .04); setupCars(); resetCamera(); renderGarage(); };
   ovEl.querySelectorAll('#gPaint .chip').forEach(b => b.onclick = () => { SAVE.paint = b.dataset.paint === '' ? null : +b.dataset.paint; restyle(); });
+  ovEl.querySelectorAll('#gTyre .chip').forEach(b => b.onclick = () => { SAVE.tyreCol = +b.dataset.tyre; restyle(); });
   ovEl.querySelectorAll('#gBrands .chip').forEach(b => b.onclick = () => { SAVE.brand = +b.dataset.brand; SAVE.paint = null; restyle(); });
   $('gName').onchange = e => { SAVE.name = e.target.value.replace(/[<>&"']/g, '').trim().toUpperCase(); e.target.value = SAVE.name; saveGame(); setupCars(); resetCamera(); };
   $('gBack').onclick = () => { sfx(420, .07, 'square', .04); openMenu(); };
