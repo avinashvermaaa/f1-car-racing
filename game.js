@@ -1348,7 +1348,7 @@ const G = {
   goT: 0, finishOrder: []
 };
 const teamCars = TEAMS.map(t => buildCar(t));
-const keys = { left: 0, right: 0, up: 0, down: 0, nitro: 0, drift: 0 };
+const keys = { left: 0, right: 0, up: 0, down: 0, nitro: 0 };
 const touch = { left: 0, right: 0, up: 0, down: 0, nitro: 0 };
 
 function makeCar(team, isPlayer, aiIdx) {
@@ -1922,13 +1922,12 @@ function playerUpdate(c, dt, frozen) {
   // yaw rate follows the steering input proportionally, capped by tyre grip: part-lock = part-grip, never twitchy
   let omega = c.steerN * Math.min(limOmegaGrip, limOmegaKin);
   omega *= 1 + (su.fw - su.rw) * .03 + (c.brk ? (57 - su.bias) * .012 : 0);
-  const drifting = !!(keys.drift || touch.drift) && c.v > 14 && Math.abs(c.steerN) > 0.2 && surface !== 'grass';
-  c.driftA = lerp(c.driftA || 0, drifting ? c.steerN * 0.45 : 0, Math.min(1, dt * 6));   // visible tail-out angle
+  // auto drift: any real turn at speed slides the tail out and tightens the line, no extra key
+  const drifting = c.v > 14 && Math.abs(c.steerN) > 0.35 && surface !== 'grass';
+  c.driftA = lerp(c.driftA || 0, drifting ? c.steerN * 0.24 : 0, Math.min(1, dt * 6));   // visible tail-out angle
   if (drifting) {
-    omega *= 1.22;                               // tighter line
-    c.v = Math.max(0, c.v - 3.5 * dt);           // costs a little speed
-    c.nitro = Math.min(100, c.nitro + 9 * dt);   // rewards nitro
-    c.tyre = Math.max(0, c.tyre - 0.15 * dt);
+    omega *= 1.45;                                          // much easier to get round bends
+    c.nitro = Math.min(100, c.nitro + 4 * dt);              // small reward
   }
   const Gc = 11 * gripTotal;
   const beta = clamp(c.psi - c.phi, -0.5, 0.5);
@@ -2125,17 +2124,45 @@ function updateParticles(dt) {
     if (p.life <= 0) p.sp.visible = false;
   }
 }
-function makeFlame() {
+let flameGlow = null;
+function makeFlame() {   // red outer fire, orange body, yellow-white core, glow and flying embers
   const g = new THREE.Group();
-  const mk = (col, r, len, y) => {
-    const geo = new THREE.ConeGeometry(r, len, 8, 1, true); geo.rotateX(-Math.PI / 2); // point toward -Z
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    m.position.set(0, y, -2.55 - len / 2); g.add(m); return m;
-  };
-  g.add(mk(0x28c8ff, .17, 1.5, .52)); g.add(mk(0xfff0b0, .085, 1.0, .52));
-  const g2 = g.children[0].clone(); g2.position.x = .22; g2.scale.set(.7, .7, .8); g.add(g2);
-  const g3 = g.children[1].clone(); g3.position.x = -.22; g3.scale.set(.7, .7, .8); g.add(g3);
-  g.visible = false; return g;
+  if (!flameGlow) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const x = cv.getContext('2d'), r = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+    r.addColorStop(0, 'rgba(255,225,150,1)'); r.addColorStop(.35, 'rgba(255,110,20,.7)'); r.addColorStop(1, 'rgba(200,20,0,0)');
+    x.fillStyle = r; x.fillRect(0, 0, 64, 64); flameGlow = new THREE.CanvasTexture(cv);
+  }
+  const look = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+  const tongues = [[0xff1a00, .25, 2.3], [0xff6a00, .17, 1.7], [0xffc21a, .1, 1.1], [0xfff4d0, .055, .6]].map(([col, r, len]) => {
+    const geo = new THREE.ConeGeometry(r, len, 12, 8, true); geo.rotateX(-Math.PI / 2); geo.translate(0, 0, -len / 2);   // base at the exhaust
+    const pos = geo.attributes.position, cols = [], c = new THREE.Color(col);
+    for (let i = 0; i < pos.count; i++) { const f = Math.pow(clamp(1 + pos.getZ(i) / len, 0, 1), .8); cols.push(c.r * f, c.g * f, c.b * f); }   // fade to the tip
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial(Object.assign({ vertexColors: true, opacity: .95, side: THREE.DoubleSide }, look)));
+    m.position.set(0, .52, -2.55); g.add(m); return m;
+  });
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial(Object.assign({ map: flameGlow }, look)));
+  glow.position.set(0, .52, -2.65); g.add(glow);
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial(Object.assign({ map: flameGlow, color: 0xffa040, size: .14 }, look)));
+  embers.frustumCulled = false; g.add(embers);
+  g.userData = { tongues: tongues.length }; g.visible = false; return g;
+}
+function animateFlame(g, b, t) {
+  const n = g.userData.tongues;
+  for (let i = 0; i < n; i++) {   // every layer flickers and licks on its own
+    const m = g.children[i], w = 1 + .16 * Math.sin(t * (41 + i * 13)) + rand(-.12, .12);
+    m.scale.set(w, w * (.9 + rand(0, .2)), (.45 + .75 * b) * (.8 + rand(0, .45)));
+    m.position.x = rand(-.015, .015) * (n - i); m.position.y = .52 + rand(-.012, .012) * (n - i);
+  }
+  g.children[n].scale.setScalar((.75 + rand(0, .25)) * (.5 + .6 * b));
+  const a = g.children[n + 1].geometry.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    const age = (t * (2.2 + (i % 5) * .3) + i * .137) % 1, spread = .06 + age * .35;
+    a.setXYZ(i, Math.sin(i * 12.9) * spread, .52 + Math.cos(i * 7.3) * spread * .6, -2.6 - age * 3.2 * b);
+  }
+  a.needsUpdate = true;
 }
 
 
@@ -2787,7 +2814,7 @@ function openMenu() {
   const s = SAVE;
   const lapChips = [3, 5, 7].map(l => '<button class="chip' + (l === s.laps ? ' on' : '') + '" data-laps="' + l + '">' + l + ' LAPS · ×' + LAP_FACTOR[l] + '</button>').join('');
   const trkChips = TRACK_DEFS.map((t, i) => '<button class="trk' + (i === TRACK_IDX ? ' on' : '') + '" data-track="' + i + '" style="--tc:' + t.css + '"><span class="tdot"></span><span class="tn">' + t.name + '</span><span class="ts"><b>' + t.km + ' KM</b> · ' + t.tag + '</span></button>').join('');
-  const keyHelp = [['W / ▲', 'Throttle'], ['S / ▼', 'Brake'], ['A D / ◀ ▶', 'Steer'], ['Space', 'Nitro'], ['X + steer', 'Drift'], ['P / Esc', 'Pause'], ['M / F', 'Mute, fullscreen']].map(k => '<kbd>' + k[0] + '</kbd><span>' + k[1] + '</span>').join('');
+  const keyHelp = [['W / ▲', 'Throttle'], ['S / ▼', 'Brake'], ['A D / ◀ ▶', 'Steer (auto drift)'], ['Space', 'Nitro'], ['P / Esc', 'Pause'], ['M / F', 'Mute, fullscreen']].map(k => '<kbd>' + k[0] + '</kbd><span>' + k[1] + '</span>').join('');
   const html = '<div class="home-menu"><h1 class="title">F1GP<span>BROWSER</span></h1>' +
     '<p class="sub">' + s.coins + ' coins. Best finish ' + (s.bestRank <= 8 ? 'P' + s.bestRank : '—') + ', wins ' + s.wins + '.</p>' +
     '<div class="lbl">Circuit</div><div class="trkGrid" id="mTracks">' + trkChips + '</div>' +
@@ -2868,7 +2895,7 @@ function buyUpgrade(k) {
   if (card) { card.style.transition = 'box-shadow .3s'; card.style.boxShadow = '0 0 26px ' + u.accent; setTimeout(() => { card.style.boxShadow = ''; }, 380); }
 }
 
-function releaseKeys() { keys.drift = 0; keys.left = keys.right = keys.up = keys.down = keys.nitro = 0; touch.left = touch.right = touch.up = touch.down = touch.nitro = 0; }
+function releaseKeys() { keys.left = keys.right = keys.up = keys.down = keys.nitro = 0; touch.left = touch.right = touch.up = touch.down = touch.nitro = 0; }
 function toggleMute() {
   AUD.muted = !AUD.muted;
   const b = $('bMute'); b.textContent = AUD.muted ? '✕' : '♪'; b.style.color = AUD.muted ? '#ff6b6b' : '';
@@ -2905,7 +2932,7 @@ function togglePause() {
 const KEYMAP = {
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-  KeyX: 'drift', Space: 'nitro', KeyN: 'nitro', ShiftLeft: 'nitro', ShiftRight: 'nitro'
+  Space: 'nitro', KeyN: 'nitro', ShiftLeft: 'nitro', ShiftRight: 'nitro'
 };
 window.addEventListener('keydown', e => {
   if (e.target && e.target.tagName === 'INPUT') return;
@@ -2959,8 +2986,7 @@ function step(dt) {
     const b = clamp(p.boostVis || 0, 0, 1);
     fm.visible = b > 0.04;
     if (fm.visible) {
-      const fl = 0.86 + 0.26 * Math.sin(G.time * 53) + Math.random() * 0.2;
-      fm.scale.set(0.75 + 0.4 * b, 0.75 + 0.4 * b, (0.45 + 1.0 * b) * fl);
+      animateFlame(fm, b, G.time);
     }
   }
 }

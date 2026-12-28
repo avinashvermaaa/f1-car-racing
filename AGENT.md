@@ -29,6 +29,7 @@ Wraps earlier functions by reassigning them (`const _x = x; x = function ...`). 
 - UI: wraps `openMenu`, `renderGarage`; `openSettings` (`UI.screen === 'settings'`).
 - Audio: `engineLayers`, `tyreLayer` (donut/burnout), `crowd`, `applause`, `firework`.
 - Finish: `#flag` banner, podium added by the `showResults` wrapper.
+- Drift is automatic (`drifting` in `playerUpdate`: speed > 14 and steering > 0.35); there is no drift key.
 - Save fields: `weather`, `line`, `setup`, `num`, `helmet`, `engine`, `engines`.
 
 ## Key Gotchas

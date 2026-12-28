@@ -27,7 +27,7 @@ No installation or build step is needed. An internet connection is only used to 
 - Racing line with braking zones
 - Animated pit crews, finish banner, podium and celebrations (donuts, burnout, victory)
 - Races of 3, 5 or 7 laps against 7 AI drivers
-- Nitro boost and drifting
+- Nitro boost and automatic drifting
 - Tyre wear, fuel use and pit stops
 - Minimap, standings and lap times
 - Coins and car upgrades
@@ -42,7 +42,6 @@ No installation or build step is needed. An internet connection is only used to 
 | Brake | Down arrow or S | BRK |
 | Steer | Left / Right arrows or A / D | ◀ ▶ |
 | Nitro | Space, Shift or N | NOS |
-| Drift | X while steering | Not available |
 | Racing line | L | Settings menu |
 | Pause | P or Esc | |
 | Mute | M | |
@@ -59,7 +58,7 @@ No installation or build step is needed. An internet connection is only used to 
 
 ### Drifting
 
-At speeds above about 50 km/h, hold **X** while steering. Your line tightens and nitro recharges faster, but you lose some speed and wear the tyres more.
+There is no drift button. Turn left or right with **A** / **D**, the arrow keys or the touch buttons. Above about 50 km/h the car drifts by itself, turns more sharply and recharges a little nitro. Still brake for tight corners.
 
 ### Pit stops
 
