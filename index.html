@@ -267,6 +267,52 @@ h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
 .dlg .x:hover{color:#fff}
 @media (max-width:560px){.dlg .keys{grid-template-columns:auto 1fr}}
 #gName{width:100%;padding:10px 12px;font:700 18px var(--f2);color:var(--txt);background:rgba(255,255,255,.06);border:1px solid var(--line);user-select:text;-webkit-user-select:text}
+.rng{display:block;margin:6px 0}.rng input{width:100%}
+#gNum{width:90px;padding:8px;font:700 18px var(--f2);color:var(--txt);background:rgba(255,255,255,.06);border:1px solid var(--line)}
+#rain,#flag{position:fixed;inset:0;pointer-events:none;display:none;z-index:1}
+
+.home-actions{flex-wrap:wrap}
+.modal[hidden]{display:none}
+@media (max-height:640px){#board .bd{height:18px;padding:2px 7px}}
+@media (max-height:520px){#board{display:none}}
+#ov.side .lbl{font:900 20px/1.2 var(--f1);color:#fff;letter-spacing:.06em;text-transform:uppercase;padding:9px 12px;margin:18px 0 10px;background:linear-gradient(90deg,rgba(224,36,47,.55),rgba(255,255,255,.05));border-left:4px solid var(--gold)}
+.driver{display:grid;grid-template-columns:1fr 90px;gap:10px;margin-top:10px;font:800 14px var(--f2);text-transform:uppercase}
+.driver input{display:block;width:100%;margin-top:4px}
+.tune{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:6px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+.tune b{display:block;font:800 17px var(--f1);text-transform:uppercase}.tune small{color:var(--dim);font-size:13px}
+.steps{display:flex;gap:5px}.steps button{width:38px;height:32px;transform:skewX(-12deg);font:800 14px var(--f1);color:var(--txt);background:rgba(255,255,255,.07);border:1px solid var(--line);cursor:pointer}
+.steps button.on{background:var(--gold);color:#111;border-color:var(--gold)}
+.tune.col input{width:100%;accent-color:var(--gold)}
+#gListen{margin-top:10px;width:100%}
+.home-menu .lbl{margin-top:10px}#mPreview{max-width:220px}
+#ov.side .panel{width:min(600px,100%);height:calc(100dvh - 12px)}
+@media (max-width:760px){#ov.side .panel{height:58dvh}}
+#gBack,#sBack{background:#e0242f;color:#fff;box-shadow:0 3px 0 #8f0f17}
+#gBack:hover,#sBack:hover{background:#ff3440}
+.tl .stack{width:270px}.tl .row>.card{flex:1;min-width:0}.tl .row .card.pos{padding:6px 10px}.tl .row .card.pos .val{font-size:22px}
+#board{position:static;width:100%}
+#flag.on{display:flex;justify-content:center;align-items:flex-start;padding-top:12vh;z-index:50}
+.fin{display:flex;align-items:center;gap:18px;padding:12px 26px;background:rgba(8,12,22,.9);border-block:3px solid var(--gold);animation:fin 1.8s ease both}
+.fin b{font:italic 900 clamp(34px,7vw,64px)/1 var(--f1);letter-spacing:.14em;color:#fff}
+.fin i{width:72px;height:48px;background:conic-gradient(#fff 25%,#111 0 50%,#fff 0 75%,#111 0) 0 0/24px 24px;animation:wave .3s ease-in-out infinite alternate}
+@keyframes wave{from{transform:skewY(-9deg)}to{transform:skewY(9deg)}}
+@keyframes fin{0%{opacity:0;transform:translateX(-60vw)}18%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateX(60vw)}}
+.podium{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:4px;text-align:center;margin-bottom:14px;padding-top:10px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,rgba(255,210,63,.22),transparent 65%)}
+.podium .step{flex:1;max-width:150px;--from:-240px;--d:.9s}.podium .p2{--from:240px;--d:.1s}.podium .p0{--from:0px;--d:1.7s}
+.podium .man{height:132px;animation:walk 1.3s var(--d) ease-out both}
+.podium svg{height:100%;overflow:visible}
+.podium b{display:block;font:800 16px var(--f1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.podium small{display:block;color:var(--dim);font-size:11px}
+.podium span{display:block;height:36px;font:900 28px/36px var(--f1);background:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.04));border-top:5px solid}
+.podium .p0 span{height:72px;line-height:72px}.podium .p1 span{height:52px;line-height:52px}
+.podium .leg,.podium .arm{transform-box:view-box}
+.podium .leg{transform-origin:45px 86px;animation:step .32s var(--d) 4 alternate ease-in-out}.podium .leg.r{animation-direction:alternate-reverse}
+.podium .arm{animation:cheer .5s calc(var(--d) + 1.3s) forwards}
+.podium .arm.l{transform-origin:28px 52px;--a:150deg}.podium .arm.r{transform-origin:62px 52px;--a:-150deg}
+.podium s{position:absolute;top:-12px;width:6px;height:10px;animation:fall 2.6s linear 3 both}
+@keyframes walk{from{opacity:0;transform:translateX(var(--from)) translateY(18px)}20%{opacity:1}}
+@keyframes step{from{transform:rotate(16deg)}to{transform:rotate(-16deg)}}
+@keyframes cheer{to{transform:rotate(var(--a))}}
+@keyframes fall{0%{opacity:0;transform:none}5%{opacity:1}100%{opacity:0;transform:translateY(270px) rotate(560deg)}}
 </style>
 </head>
 <body>
@@ -276,15 +322,9 @@ h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
 <div id="hud" class="off">
   <div class="tl">
     <div class="stack">
-      <div class="card pos"><div class="lab">POSITION</div><div class="val"><span id="hPos">P8</span><small>/8</small></div></div>
-      <div class="row">
-        <div class="card sm"><div class="lab">LAP</div><div class="val"><span id="hLap">1</span><small id="hLaps">/3</small></div></div>
-        <div class="card sm"><div class="lab">TIME</div><div class="val" id="hTime">0:00.0</div></div>
-      </div>
-      <div class="row">
-        <div class="card sm"><div class="lab">LAST</div><div class="val" id="hLast">--:--.-</div></div>
-        <div class="card sm purple"><div class="lab">BEST</div><div class="val" id="hBest">--:--.-</div></div>
-      </div>
+      <div class="row"><div class="card pos"><div class="lab">POSITION</div><div class="val"><span id="hPos">P8</span><small>/8</small></div></div><div class="card sm"><div class="lab">LAP</div><div class="val"><span id="hLap">1</span><small id="hLaps">/3</small></div></div><div class="card sm"><div class="lab">TIME</div><div class="val" id="hTime">0:00.0</div></div></div>
+      <div id="board"></div>
+      <div class="row"><div class="card sm"><div class="lab">LAST</div><div class="val" id="hLast">--:--.-</div></div><div class="card sm purple"><div class="lab">BEST</div><div class="val" id="hBest">--:--.-</div></div></div>
     </div>
   </div>
 
@@ -300,7 +340,7 @@ h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
     </div>
   </div>
 
-  <div id="board"></div>
+  
 
   <div id="center">
     <div id="lights" class="off"><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div><div class="lamp"></div></div>

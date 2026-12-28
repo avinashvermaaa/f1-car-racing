@@ -7,9 +7,9 @@ A 3D Formula racing game that runs in the browser. You start 8th on an 8-car gri
 
 ## How to run
 
-1. Keep these files in the same folder: `Pixel-GP_Claude.html`, `game.js` and `three.min.js`.
-2. Double-click `Pixel-GP_Claude.html` to open it in a modern browser such as Chrome, Edge or Firefox.
-3. Pick a circuit and team, then press **Enter** or **Start Race**.
+1. Keep these files in the same folder: `index.html`, `game.js` and `three.min.js`.
+2. Double-click `index.html` to open it in a modern browser such as Chrome, Edge or Firefox.
+3. Pick a circuit, race distance and weather, then press **Enter** or **Start Race**.
 
 No installation or build step is needed. An internet connection is only used to load the fonts.
 
@@ -20,7 +20,12 @@ No installation or build step is needed. An internet connection is only used to 
   - Dune Harbor (desert speedway)
   - Alpine Ridge (technical forest)
   - Harbor Night (street, dusk)
-- Eight team liveries
+- Real F1 team names and colours, body and tyre colours, driver name and number
+- Aero and brake setup, helmet designs and unlockable engine sounds
+- Dry, cloudy and rainy weather; rain lowers grip and adds reflections
+- Car shadows and a generated HDR-style sky
+- Racing line with braking zones
+- Animated pit crews, finish banner, podium and celebrations (donuts, burnout, victory)
 - Races of 3, 5 or 7 laps against 7 AI drivers
 - Nitro boost and drifting
 - Tyre wear, fuel use and pit stops
@@ -38,6 +43,7 @@ No installation or build step is needed. An internet connection is only used to 
 | Steer | Left / Right arrows or A / D | ◀ ▶ |
 | Nitro | Space, Shift or N | NOS |
 | Drift | X while steering | Not available |
+| Racing line | L | Settings menu |
 | Pause | P or Esc | |
 | Mute | M | |
 | Fullscreen | F | |
@@ -45,7 +51,7 @@ No installation or build step is needed. An internet connection is only used to 
 ## How to play
 
 1. Wait for the start lights, then accelerate.
-2. Brake before corners and follow the darker rubbered racing line.
+2. Follow the racing line: green means go, yellow ease off, red brake.
 3. Use nitro on the straights. It slowly recharges.
 4. Stay off the grass, which slows you down and reduces grip.
 5. Watch your tyre and fuel bars. Worn tyres reduce grip, and an empty tank leaves you crawling.
@@ -57,7 +63,20 @@ At speeds above about 50 km/h, hold **X** while steering. Your line tightens and
 
 ### Pit stops
 
-Keep left into the pit lane. The car then drives itself: it applies the speed limiter, stops in your box, changes tyres, refuels and rejoins the track. You get control back at the pit exit.
+Keep left at the pit entry. The car then drives itself: it applies the speed limiter, stops in your box, changes tyres, refuels and rejoins the track. You get control back at the pit exit.
+
+## Settings
+
+Turn the racing line and sound on or off.
+
+## Garage setup
+
+| Option | What it does |
+|---|---|
+| Front and rear wing | More wing adds grip but slows acceleration |
+| Brake power and balance | Changes stopping force and turning under braking |
+| Helmet | Five designs |
+| Engine sound | V6 Turbo (free), V8 Growl (200), V10 Scream (400), Electric (300 coins) |
 
 ## Garage upgrades
 
@@ -74,6 +93,11 @@ Each upgrade has five levels.
 
 | File | Purpose |
 |---|---|
-| `Pixel-GP_Claude.html` | Page layout, styles and HUD |
+| `index.html` | Page layout, styles and HUD |
 | `game.js` | Game logic, tracks, physics, AI and menus |
 | `three.min.js` | Three.js 3D graphics library |
+| `AGENT.md` | Code map for AI coding tools |
+
+## Note
+
+Team names belong to their owners. This is an unofficial fan project.
