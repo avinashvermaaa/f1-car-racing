@@ -313,6 +313,53 @@ h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
 @keyframes step{from{transform:rotate(16deg)}to{transform:rotate(-16deg)}}
 @keyframes cheer{to{transform:rotate(var(--a))}}
 @keyframes fall{0%{opacity:0;transform:none}5%{opacity:1}100%{opacity:0;transform:translateY(270px) rotate(560deg)}}
+/* ---- phones ---- */
+body:has(#hud.off) #touch{display:none}
+@media (max-width:760px),(max-height:520px){
+.home-menu{width:min(360px,100%);bottom:132px;padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px}
+.home-menu .title{font-size:40px}.home-menu .trkGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.home-menu .chip{padding:8px 10px;font-size:12px}
+.home-actions{left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.home-actions .btn{padding:11px 4px;font-size:12px;letter-spacing:0;white-space:nowrap}
+.home-actions #mStart{grid-column:1/-1;order:9;font-size:18px}
+.tune{padding:8px}.steps button{width:34px}
+#ov.side .lbl{font-size:16px;margin:12px 0 8px}
+.podium .man{height:92px}.podium b{font-size:12px}
+}
+@media (max-height:520px) and (orientation:landscape){
+.home-menu{bottom:66px}.home-menu .title{font-size:32px}#mPreview{display:none}
+.home-actions{grid-template-columns:repeat(5,minmax(0,1fr));max-width:620px}
+.home-actions #mStart{grid-column:auto;font-size:14px}
+#ov.side{align-items:center}#ov.side .panel{width:min(420px,58vw);height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
+}
+@media (pointer:coarse){
+#touch{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);padding:0 8px}
+#touch .pad{gap:7px}#touch button{width:58px;height:58px;font-size:16px}#touch button.nos{width:64px}
+#barNitro .bl span span{display:none}
+}
+@media (pointer:coarse) and (max-width:760px),(pointer:coarse) and (max-height:520px){
+.tl{left:8px;top:calc(env(safe-area-inset-top,0px) + 8px)}.tl .stack{width:min(250px,calc(100vw - 140px));gap:5px}
+.tl .row{gap:4px}.tl .card,.tl .row .card.pos{padding:4px 6px}.tl .card .val,.tl .row .card.pos .val{font-size:15px}
+.tr{right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);gap:5px}#map{width:104px;height:88px}
+#board{display:none}
+.dash{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 76px);gap:8px}
+.speedo{padding:4px 8px}#kmh{font-size:26px;min-width:56px}.gear{font-size:28px;min-width:24px}#rpm{width:90px}
+.bars{width:150px;gap:4px}.bar{padding:3px 6px 4px}.bar .bl{font-size:10px;margin-bottom:2px}.bar .track{height:10px;gap:2px}.bar .track s{border-width:1px}
+}
+@media (pointer:coarse) and (max-height:520px) and (orientation:landscape){
+.bars{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 172px)}
+.dash{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);justify-content:center}
+}
+/* up / down stacked like the steering arrows, nitro on its own */
+#touch .pad:last-child{display:grid;grid-template-areas:". up" "nos down";column-gap:22px;row-gap:7px}
+#touch #tA{grid-area:up}#touch #tB{grid-area:down}#touch #tN{grid-area:nos}
+#touch button.acc,#touch button.brk{background:rgba(12,20,36,.72);border-color:rgba(160,200,255,.4)}
+@media (pointer:coarse) and (max-width:760px),(pointer:coarse) and (max-height:520px){
+.bars{position:fixed;left:8px;right:auto;top:calc(env(safe-area-inset-top,0px) + 102px);width:170px}
+}
+@media (pointer:coarse) and (max-width:760px) and (orientation:portrait){#lights{position:relative;top:110px}}
+#mSet{background:#1f5fd6;border-color:#4d8bff;color:#fff;box-shadow:0 4px 0 #123a85}
+#mSet:hover{background:#2b70ee}
 </style>
 </head>
 <body>
@@ -374,7 +421,7 @@ h1,h2,h3,.btn{font-style:italic;text-transform:uppercase}
 
 <div id="touch">
   <div class="pad"><button id="tL">◀</button><button id="tR">▶</button></div>
-  <div class="pad"><button class="brk" id="tB">BRK</button><button class="nos" id="tN">NOS</button><button class="acc" id="tA">GO</button></div>
+  <div class="pad"><button class="brk" id="tB" aria-label="Brake">▼</button><button class="nos" id="tN">NOS</button><button class="acc" id="tA" aria-label="Accelerate">▲</button></div>
 </div>
 
 <div id="ov"></div>

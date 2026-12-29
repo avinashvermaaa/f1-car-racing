@@ -2347,7 +2347,7 @@ function updateFinishing(dt) {
   carCollisions();
   for (const c of G.cars) { if (!c.isPlayer) checkLaps(c); placeCarMesh(c, dt); }
   G.order = computeStandings(); G.player.racePos = G.order.indexOf(G.player) + 1;
-  if (G.finishT >= 1.7) showResults();
+  if (G.finishT >= 1.7) startCelebrate(G.player.racePos);   // party first, results on request
 }
 
 function showResults() {
@@ -2410,7 +2410,7 @@ function startCelebrate(rank, fromMenu) {
     '<button class="btn sm gold" data-cm="donut">🍩 DONUTS</button>' +
     '<button class="btn sm" data-cm="burnout">🔥 BURNOUT</button>' +
     '<button class="btn sm cyan" data-cm="wave">🏁 VICTORY</button>' +
-    '<button class="btn sm ghost" id="cBack">' + (fromMenu ? '← MENU' : '← RESULTS') + '</button></div>';
+    '<button class="btn sm ghost" id="cBack">' + (fromMenu ? '← MENU' : 'SEE RESULTS ▶') + '</button></div>';
   ovEl.classList.remove('home', 'side');
   ovEl.style.background = 'none'; ovEl.style.backdropFilter = 'none'; ovEl.style.pointerEvents = 'none';
   ovEl.innerHTML = html; ovEl.classList.remove('hide');
@@ -3327,11 +3327,14 @@ startCelebrate = function (rank, fromMenu) {
 };
 
 const _finished = playerFinished;
-playerFinished = function (c) { _finished(c); const f = fx('flag'); f.innerHTML = '<div class="fin"><i></i><b>FINISH</b><i></i></div>'; f.className = 'on'; setTimeout(() => { f.className = ''; }, 1800); };
+playerFinished = function (c) { _finished(c); if (!c.isPlayer) return; G.paid = false; const f = fx('flag'); f.innerHTML = '<div class="fin"><i></i><b>FINISH</b><i></i></div>'; f.className = 'on'; setTimeout(() => { f.className = ''; }, 1800); };
 const _results = showResults;
 showResults = function () {
   if (G.state === 'results') return;
+  const before = G.paid ? JSON.parse(JSON.stringify(SAVE)) : null;
   _results();
+  if (before) { Object.assign(SAVE, before); saveGame(); }
+  G.paid = true;
   const o = G.results.order;
   const person = (c, i) => {
     const suit = c.team.css, skin = ['#f1c27d', '#c68642', '#e0ac69'][i], prize = ['#ffd23f', '#d5dbe3', '#d08a4e'][i];
