@@ -3237,12 +3237,17 @@ function hdrSky() {
   return (skies[key] = t);
 }
 function applyGraphics() {
-  const sky = hdrSky(), env = sky.env || (sky.env = sky.clone());
-  env.mapping = THREE.EquirectangularReflectionMapping; env.needsUpdate = true;
+  const sky = hdrSky();
+  if (!sky.env) { sky.mapping = THREE.EquirectangularReflectionMapping; const pm = new THREE.PMREMGenerator(renderer); sky.env = pm.fromEquirectangular(sky).texture; pm.dispose(); sky.mapping = THREE.UVMapping; }
+  const env = sky.env;
   SKY.mat.map = sky; SKY.mat.needsUpdate = true;
   G.cars.forEach(c => c.mesh.traverse(o => {
     if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
-    if (o.material.isMeshPhongMaterial) { if (!o.material.envMap) o.material.needsUpdate = true; o.material.envMap = env; o.material.combine = THREE.AddOperation; o.material.reflectivity = SAVE.weather === 'rain' ? .16 : .07; }
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => {
+      if (!m.isMeshStandardMaterial) return;
+      if (!m.envMap) m.needsUpdate = true;
+      m.envMap = env; m.envMapIntensity = (m.roughness < .5 ? .85 : .3) * (SAVE.weather === 'rain' ? 1.35 : 1);
+    });
   }));
   if (proxy) scene.remove(proxy);
   const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -3268,9 +3273,10 @@ function applyHelmet() {
     if (o.geometry !== GEO.helmet) return;
     o.userData.orig = o.userData.orig || o.material; o.material = o.userData.orig;
     if (m !== G.player.mesh || !h[1]) return;
+    if (h.mat) { o.material = h.mat; return; }
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 64;
     const x = cv.getContext('2d'); x.fillStyle = h[1]; x.fillRect(0, 0, 64, 64); x.fillStyle = h[2]; x.fillRect(0, 22, 64, 10); x.fillRect(0, 38, 64, 4);
-    o.material = new THREE.MeshPhongMaterial({ map: new THREE.CanvasTexture(cv), shininess: 90 });
+    o.material = h.mat = lacquer({ map: new THREE.CanvasTexture(cv), metalness: .45, roughness: .18 });
   }));
 }
 
@@ -3352,7 +3358,7 @@ renderGarage = function () {
     '<div class="lbl">Aero setup</div>' + steps('fw', 'Front wing', 'Sharper turn-in') + steps('rw', 'Rear wing', 'Stability, less speed') +
     '<div class="lbl">Brake tuning</div>' + steps('bp', 'Brake power', 'Shorter stops') +
     '<div class="tune col"><div><b>Brake balance</b><small>' + u.bias + '% front · ' + (100 - u.bias) + '% rear</small></div><input type="range" id="gBias" min="50" max="65" value="' + u.bias + '"></div>' +
-    '<div class="lbl">Helmet</div>' + chips(HELMETS.map((h, i) => [String(i), h[0]]), String(SAVE.helmet | 0), 'h') +
+    '<div class="lbl">Helmet</div>' + chips(HELMETS.map((h, i) => [String(i), '<i style="background:' + (h[1] ? 'linear-gradient(' + h[1] + ' 45%,' + h[2] + ' 45% 62%,' + h[1] + ' 62%)' : '#e8e8ee') + '"></i>' + h[0]]), String(SAVE.helmet | 0), 'h') +
     '<div class="lbl">Engine sound · ' + SAVE.coins + ' coins</div>' + chips(ENGINES.map((e, i) => [String(i), e[0] + (own.includes(i) ? '' : ' · ' + e[1])]), String(SAVE.engine | 0), 'e') +
     '<button class="btn cyan" id="gListen">▶ Listen to engine</button>' + (AUD.muted ? '<p class="sub">Sound is off. Turn it on in Settings.</p>' : ''));
   panel.scrollTop = y;
@@ -3480,6 +3486,73 @@ showResults = function () {
   ovEl.querySelector('.panel').insertAdjacentHTML('afterbegin', '<div class="podium">' + confetti + [1, 0, 2].map(i => '<div class="step p' + i + '"><div class="man">' + person(o[i], i) + '</div><b>' + o[i].name + '</b><small>' + o[i].team.name + '</small><span style="border-top-color:' + o[i].team.css + '">' + (i + 1) + '</span></div>').join('') + '</div>');
 };
 
+/* ---- PBR car materials and a sculpted rear wing ---- */
+let carbonTex = null;
+function carbonWeave() {
+  if (carbonTex) return carbonTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const x = cv.getContext('2d');
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
+    const g = (i + j) % 2 ? x.createLinearGradient(i * 8, 0, i * 8 + 8, 0) : x.createLinearGradient(0, j * 8, 0, j * 8 + 8);
+    g.addColorStop(0, '#0d0f13'); g.addColorStop(.5, '#3a3f4a'); g.addColorStop(1, '#0d0f13'); x.fillStyle = g; x.fillRect(i * 8, j * 8, 8, 8);
+  }
+  carbonTex = new THREE.CanvasTexture(cv); carbonTex.wrapS = carbonTex.wrapT = THREE.RepeatWrapping; carbonTex.repeat.set(5, 5); carbonTex.anisotropy = 8;
+  return carbonTex;
+}
+const lacquer = o => new THREE.MeshPhysicalMaterial(Object.assign({ metalness: .35, roughness: .3, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide }, o));
+const carbonMat = () => new THREE.MeshPhysicalMaterial({ map: carbonWeave(), metalness: .4, roughness: .42, clearcoat: .8, clearcoatRoughness: .18, side: THREE.DoubleSide });
+function toPBR(m) {
+  if (m.isMeshStandardMaterial || m.isMeshBasicMaterial) return m;
+  if (m.isMeshPhongMaterial) return m.color.getHex() === 0x14161c ? carbonMat() : lacquer({ map: m.map, color: m.color.clone() });
+  return new THREE.MeshStandardMaterial({ map: m.map, color: m.color.clone(), metalness: m.map ? .15 : 0, roughness: m.map ? .6 : .9, side: m.side });
+}
+function aerofoil(span, chord, thick, camber) {   // curved wing section stretched across the car
+  const s = new THREE.Shape();
+  s.moveTo(chord / 2, 0);
+  s.quadraticCurveTo(0, camber + thick, -chord / 2, thick * .25);
+  s.quadraticCurveTo(0, camber - thick * .6, chord / 2, 0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: span, bevelEnabled: false, curveSegments: 14 });
+  g.translate(0, 0, -span / 2); g.rotateY(-Math.PI / 2); return g;   // section x becomes car z
+}
+function upgradeCar(root) {
+  if (root.userData.pbr) return root;
+  root.userData.pbr = true;
+  const cache = new Map(), conv = m => cache.get(m) || cache.set(m, toPBR(m)).get(m);
+  let paint = null, trim = null, flat = [];
+  root.traverse(o => {
+    if (!o.isMesh || o.material.transparent) return;
+    const p = o.position;
+    if (p.z < -2.55 && p.z > -2.82 && p.y > .8) flat.push(o);   // the old flat plank wing
+    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+  });
+  if (flat.length >= 3) { paint = flat[0].material; trim = flat[1].material; flat.forEach(o => { o.visible = false; }); }
+  if (!paint) return root;
+  const wing = new THREE.Group(), carbon = carbonMat(), parent = flat[0].parent;
+  const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; wing.add(m); return m; };
+  add(aerofoil(1.08, .4, .07, .05), paint, 0, .84, -2.58, .1);            // main plane
+  add(aerofoil(1.08, .24, .045, .05), trim, 0, .985, -2.75, .38);         // DRS flap
+  add(new THREE.BoxGeometry(1.08, .025, .012), carbon, 0, 1.035, -2.865); // gurney lip
+  add(aerofoil(1.04, .2, .035, .03), carbon, 0, .55, -2.72, .16);         // beam wing
+  const e = new THREE.Shape();                                            // swept, curved endplate (x = car z)
+  e.moveTo(.3, .5); e.quadraticCurveTo(.36, .86, .16, 1.08); e.lineTo(-.24, 1.14); e.quadraticCurveTo(-.33, 1.12, -.31, .98);
+  e.quadraticCurveTo(-.2, .72, -.2, .5); e.quadraticCurveTo(0, .42, .3, .5);
+  const plate = new THREE.ExtrudeGeometry(e, { depth: .022, bevelEnabled: true, bevelSize: .008, bevelThickness: .006, bevelSegments: 2, curveSegments: 14 });
+  plate.rotateY(-Math.PI / 2); plate.translate(.011, 0, -2.62);
+  const led = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+  for (const side of [-1, 1]) {
+    add(plate, paint === trim ? carbon : trim, side * .555, 0, 0);
+    add(new THREE.BoxGeometry(.012, .035, .42), paint, side * .583, 1.04, -2.6, .12);            // livery flash
+    for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(.014, .018, .2 - i * .03), carbon, side * .583, .9 - i * .065, -2.66, .28);   // louvres
+    add(new THREE.BoxGeometry(.014, .13, .014), led, side * .558, .66, -2.835);
+    add(new THREE.BoxGeometry(.03, .38, .07), carbon, side * .13, .7, -2.44, -.35);              // swan-neck pylon
+  }
+  parent.add(wing);
+  return root;
+}
+const _buildCar = buildCar;
+buildCar = function (team) { return upgradeCar(_buildCar(team)); };
+teamCars.forEach(upgradeCar);
+
 /* ---- fast circuit switching: build each circuit and its pit crews once, then just swap them ---- */
 const WORLDS = {}, CREWSETS = {};
 const ENVKEYS = ['ownedTex', 'pitBoxTex', 'playerBoxMesh', 'pitBoxMat', 'lamps'];
@@ -3506,14 +3579,31 @@ loadTrack = function (idx) {
 };
 const _buildCrews = buildCrews;
 buildCrews = function () {
-  const key = TRACK_IDX + '|' + G.cars.map(c => c.team.id + c.team.col + '_' + c.team.num + '_' + c.teamIdx).join();
   CREWS.forEach(k => scene.remove(k.g));
-  const set = CREWSETS[key];
-  if (!set) { _buildCrews(); CREWSETS[key] = CREWS; return; }
-  CREWS = set;
-  set.forEach((k, i) => { k.car = G.cars[i]; k.k = 0; scene.add(k.g); });
-  updateCrews(0);
+  const cars = G.cars, set = cars.map(car => {
+    const key = [TRACK_IDX, car.team.id, car.team.col, car.team.num, car.teamIdx].join('|');
+    let k = CREWSETS[key];
+    if (!k) { G.cars = [car]; CREWS = []; _buildCrews(); G.cars = cars; k = CREWSETS[key] = CREWS[0]; }
+    else scene.add(k.g);
+    k.car = car; k.k = 0; return k;
+  });
+  CREWS = set; updateCrews(0);
 };
+/* ---- prepare every team, then every body colour, before it is clicked ---- */
+let styleJobs = null;
+function prebuildStyles() {
+  styleJobs = styleJobs || BRANDS.map((_, i) => [i, null]).concat(PAINTS.slice(1).map(p => [-1, p[1]]));
+  if (!styleJobs.length) return;
+  if (G.state === 'menu' && !document.hidden) {
+    const [brand, paint] = styleJobs.shift(), keep = [SAVE.brand, SAVE.paint];
+    SAVE.brand = brand < 0 ? keep[0] : brand; SAVE.paint = paint; setupCars();
+    if (renderer.initTexture) G.cars.forEach(c => c.mesh.traverse(o => { if (o.isMesh) [].concat(o.material).forEach(m => { if (m.map) renderer.initTexture(m.map); }); }));
+    [SAVE.brand, SAVE.paint] = keep; setupCars();
+  }
+  setTimeout(prebuildStyles, 350);
+}
+setTimeout(prebuildStyles, 2600);
+
 function prebuildWorlds() {   // one circuit per idle moment, only while the player is in the menu
   const next = TRACK_DEFS.findIndex((_, i) => !WORLDS[i]);
   if (next < 0) return;

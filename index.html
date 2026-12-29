@@ -360,6 +360,9 @@ body:has(#hud.off) #touch{display:none}
 @media (pointer:coarse) and (max-width:760px) and (orientation:portrait){#lights{position:relative;top:110px}}
 #mSet{background:#1f5fd6;border-color:#4d8bff;color:#fff;box-shadow:0 4px 0 #123a85}
 #mSet:hover{background:#2b70ee}
+/* glossy paint swatches */
+#ov.side .chip i{display:inline-block;width:20px;height:20px;margin-right:8px;vertical-align:-5px;border-radius:50%;position:relative;box-shadow:inset -3px -4px 7px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.35),0 2px 5px rgba(0,0,0,.5)}
+#ov.side .chip i::after{content:"";position:absolute;left:4px;top:3px;width:7px;height:5px;border-radius:50%;background:rgba(255,255,255,.85);filter:blur(1px)}
 </style>
 </head>
 <body>
