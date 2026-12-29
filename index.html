@@ -363,6 +363,11 @@ body:has(#hud.off) #touch{display:none}
 /* glossy paint swatches */
 #ov.side .chip i{display:inline-block;width:20px;height:20px;margin-right:8px;vertical-align:-5px;border-radius:50%;position:relative;box-shadow:inset -3px -4px 7px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.35),0 2px 5px rgba(0,0,0,.5)}
 #ov.side .chip i::after{content:"";position:absolute;left:4px;top:3px;width:7px;height:5px;border-radius:50%;background:rgba(255,255,255,.85);filter:blur(1px)}
+.podium.three{display:block;padding:0;background:radial-gradient(ellipse at 50% 20%,#2b3a63,#0a0f1d 75%);border:1px solid var(--line)}
+.podium.three canvas{display:block;width:100%;height:clamp(240px,52vh,420px)}
+.podium.three .names{display:flex;align-items:stretch;gap:6px;padding:0 6px 6px}
+.podium.three .names div{flex:1;min-width:0;max-width:none;animation:none;background:rgba(255,255,255,.07);border-top:4px solid;padding:5px 2px}
+.podium.three .names i{font:italic 900 13px var(--f1);color:var(--gold)}
 </style>
 </head>
 <body>
