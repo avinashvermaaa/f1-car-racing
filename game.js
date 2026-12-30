@@ -1179,14 +1179,18 @@ function buildCar(team) {
   add(new THREE.PlaneGeometry(.34, .24), matte, .61, .41, .632); add(new THREE.PlaneGeometry(.34, .24), matte, -.61, .41, .632);
   // mirrors
   add(new THREE.BoxGeometry(.14, .06, .05), mat2, .56, .585, .52); add(new THREE.BoxGeometry(.14, .06, .05), mat2, -.56, .585, .52);
-  // front wing
-  add(GEO.wingFMain, paint, 0, .115, 2.66); add(GEO.wingFFlap, mat2, 0, .20, 2.60);
-  add(new THREE.BoxGeometry(.035, .30, .62), mat2, .955, .20, 2.64); add(new THREE.BoxGeometry(.035, .30, .62), mat2, -.955, .20, 2.64);
-  add(new THREE.BoxGeometry(.035, .22, .36), carbon, .06, .20, 2.72); add(new THREE.BoxGeometry(.035, .22, .36), carbon, -.06, .20, 2.72);
-  // rear wing
-  add(GEO.wingRMain, paint, 0, .86, -2.62); add(GEO.wingRFlap, mat2, 0, .995, -2.78);
-  add(new THREE.BoxGeometry(.035, .56, .66), mat2, .53, .84, -2.66); add(new THREE.BoxGeometry(.035, .56, .66), mat2, -.53, .84, -2.66);
-  add(new THREE.BoxGeometry(.06, .46, .30), carbon, 0, .64, -2.36); add(GEO.wingBeam, carbon, 0, .50, -2.78);
+  // front wing (stored in fwParts so collisions can snap it off)
+  const fwParts = [
+    add(GEO.wingFMain, paint, 0, .115, 2.66), add(GEO.wingFFlap, mat2, 0, .20, 2.60),
+    add(new THREE.BoxGeometry(.035, .30, .62), mat2, .955, .20, 2.64), add(new THREE.BoxGeometry(.035, .30, .62), mat2, -.955, .20, 2.64),
+    add(new THREE.BoxGeometry(.035, .22, .36), carbon, .06, .20, 2.72), add(new THREE.BoxGeometry(.035, .22, .36), carbon, -.06, .20, 2.72)
+  ];
+  // rear wing (stored in rwParts so collisions can snap it off)
+  const rwParts = [
+    add(GEO.wingRMain, paint, 0, .86, -2.62), add(GEO.wingRFlap, mat2, 0, .995, -2.78),
+    add(new THREE.BoxGeometry(.035, .56, .66), mat2, .53, .84, -2.66), add(new THREE.BoxGeometry(.035, .56, .66), mat2, -.53, .84, -2.66),
+    add(new THREE.BoxGeometry(.06, .46, .30), carbon, 0, .64, -2.36), add(GEO.wingBeam, carbon, 0, .50, -2.78)
+  ];
   // rain light
   const lightMat = new THREE.MeshBasicMaterial({ color: 0x5a0b0b });
   add(new THREE.BoxGeometry(.07, .075, .045), lightMat, 0, .46, -2.345);
@@ -1211,7 +1215,7 @@ function buildCar(team) {
   // soft blob shadow
   const sh = new THREE.Mesh(GEO.shadow, new THREE.MeshBasicMaterial({ map: TEX.shadow, transparent: true, depthWrite: false, opacity: .95 }));
   sh.rotation.x = -Math.PI / 2; sh.position.set(0, .055, -.05); sh.renderOrder = 2; root.add(sh);
-  root.userData = { tilt, wheels, lightMat, team, spin: 0, wheelSideMat, wheelRimMat, namePlate };
+  root.userData = { tilt, wheels, lightMat, team, spin: 0, wheelSideMat, wheelRimMat, namePlate, fwParts, rwParts, rwGroup: null };
   return root;
 }
 
@@ -1552,6 +1556,7 @@ function loadTrack(idx) {
   applyTheme(def.theme);
   buildWorld();
   resetSkidMarks();
+  clearDebris();
   initMinimap();
   resetCamera();
   return TRACK;
@@ -1943,6 +1948,7 @@ function setupCars() {
     rivals.push(c);
   }
   resetSkidMarks();
+  clearDebris();
   G.cars = [...rivals, player]; G.rivals = rivals; G.player = player;
   rivals.forEach((c, i) => placeOnGrid(c, i));
   placeOnGrid(player, 7);
@@ -1958,6 +1964,8 @@ function placeOnGrid(c, slot) {
   c.prog = s - START_S; c.s = s; c.d = d; c.lap = 1; c.finished = false; c.finishTime = 0; c.finishedAt = 0;
   c.driftA = 0; c.pitDone = false; c.inPit = false; c.pitPhase = 'none'; c.pitTimer = 0; c.pitServiced = false; c.aiPitMode = 0; c.aiPitNext = 0; c.aiStopDone = false; c.aiPitHold = 0;
   c.tyre = 100; c.fuel = 100; c.nitro = 100; c.boost = false; c.boostVis = 0; c.wallHits = 0; c.pitStops = 0; c.lastLap = 0; c.bestLap = 0; c.lapTimes = []; c.lapStart = 0;
+  c.frontWingHp = 100; c.rearWingHp = 100;
+  if (c.mesh) setCarDamageVis(c.mesh, 100, 100);
   c.v = 0; c.latV = 0; c.steer = 0; c.steerN = 0; c.psi = 0; c.phi = 0; c.lap = 1; c.bumpCd = 0; c.aiHold = false; c.smokeAcc = 0; c.dustT = 0; c.latUse = 0;
   c.yawT = TRACK.sample(mod(s, TRACK.L), {}).yaw;
   const p = TRACK.place(s, d, {}); c.x = p.x; c.z = p.z; c.prevX = p.x; c.prevZ = p.z; c.yaw = c.yawT;
@@ -2058,7 +2066,11 @@ function aiUpdate(c, dt) {
     const rem = pitBoxS(c.teamIdx) - 1.6 - s;
     if (rem <= 0.5 && c.v < 3.4) {
       c.v = 0; frozen = true; c.aiPitHold += dt;
-      if (c.aiPitHold >= c.aiPitTime) { c.aiStopDone = true; c.aiPitHold = 0; c.pitStops++; }
+      if (c.aiPitHold >= c.aiPitTime) {
+        c.aiStopDone = true; c.aiPitHold = 0; c.pitStops++;
+        c.frontWingHp = 100; c.rearWingHp = 100;
+        if (c.mesh) setCarDamageVis(c.mesh, 100, 100);
+      }
     }
   }
   if (c.aiPitMode === 2 && c.aiStopDone && s > PIT.out0) c.aiPitMode = 3;
@@ -2193,8 +2205,11 @@ function playerPit(c, dt, st) {
     c.v = 0; c.thr = 0; c.brk = 1;
     c.pitTimer += dt;
     if (c.pitTimer >= st.pitTime) {
-      c.tyre = 100; c.fuel = 100; c.pitServiced = true; c.pitStops++; c.pitPhase = 'release';
-      toast('PIT STOP COMPLETE · ' + st.pitTime.toFixed(1) + 's', 1.8);
+      const repaired = c.frontWingHp <= 45 || c.rearWingHp <= 45;
+      c.tyre = 100; c.fuel = 100; c.frontWingHp = 100; c.rearWingHp = 100;
+      if (c.mesh) setCarDamageVis(c.mesh, 100, 100);
+      c.pitServiced = true; c.pitStops++; c.pitPhase = 'release';
+      toast((repaired ? 'PIT STOP COMPLETE — REPAIRED + TYRES & FUEL · ' : 'PIT STOP COMPLETE · ') + st.pitTime.toFixed(1) + 's', 2.2);
       sfx(700, .1, 'square', .06); sfx(920, .12, 'square', .06, 0, .11); sfx(1180, .22, 'square', .06, 0, .22);
     }
   } else {
@@ -2263,7 +2278,9 @@ function playerUpdate(c, dt, frozen) {
   else if (c.d < -HALF_W) { if (c.d >= -HALF_W - KERB_W) { surface = 'kerb'; gripS = 0.9; } else { surface = 'grass'; gripS = 0.55; } }
   c.surface = surface; c.offTrack = surface === 'grass' ? 1 : 0;
   const tg = 0.66 + 0.34 * Math.pow(clamp(c.tyre / 100, 0, 1), 0.85);
-  const gripTotal = st.grip * tg * gripS;
+  const fwPen = (c.frontWingHp !== undefined && c.frontWingHp <= 45) ? 0.84 : 1;
+  const rwPen = (c.rearWingHp !== undefined && c.rearWingHp <= 45) ? 0.88 : 1;
+  const gripTotal = st.grip * tg * gripS * fwPen * rwPen;
   // ---- nitro ----
   const boosting = !!nit && c.nitro > 0.5 && c.fuel > 0 && c.v > 1;
   c.boost = boosting;
@@ -2271,7 +2288,7 @@ function playerUpdate(c, dt, frozen) {
   else c.nitro = Math.min(100, c.nitro + 2.0 * dt);
   c.boostVis = lerp(c.boostVis || 0, boosting ? 1 : 0, Math.min(1, dt * 8));
   // ---- longitudinal ----
-  let vmaxEff = st.vmax * 1.06 * (boosting ? 1.12 : 1);
+  let vmaxEff = st.vmax * 1.06 * (boosting ? 1.12 : 1) * (fwPen < 1 ? 0.97 : 1) * (rwPen < 1 ? 0.96 : 1);
   let power = boosting ? st.boostPow : 1;
   if (c.fuel <= 0) { power *= 0.16; vmaxEff *= 0.45; }
   if (surface === 'grass') { power *= 0.55; vmaxEff *= 0.6; }
@@ -2363,6 +2380,7 @@ function hitWall(c, side, lim, dt) {
     G.shake = Math.max(G.shake || 0, clamp(impact / 45, .15, 1)); G.flash = Math.max(G.flash || 0, clamp(impact / 60, .05, .45));
     noiseBurst(0.18, 0.25, 700); sfx(110, .18, 'sawtooth', .07, 50);
     if (impact > 8) c.nitro = Math.max(0, c.nitro - 8);
+    if (impact > 4.5) damageCar(c, 'front', clamp(impact * 2.2, 10, 48));
   }
   // point the car and its travel slightly away from the barrier so it always slides free (side: +1 left, -1 right)
   if (side * c.phi > -0.05) c.phi = -side * 0.05;
@@ -2590,6 +2608,87 @@ function computeStandings() {
   return arr;
 }
 
+/* ------------------- collision damage & wing debris ------------------- */
+const DEBRIS = [];
+const DEBRIS_GEO = new THREE.BoxGeometry(0.42, 0.055, 0.24);
+function setCarDamageVis(mesh, fwHp, rwHp) {
+  if (!mesh || !mesh.userData) return;
+  const fwOk = fwHp === undefined || fwHp > 45;
+  const rwOk = rwHp === undefined || rwHp > 45;
+  if (Array.isArray(mesh.userData.fwParts)) for (const o of mesh.userData.fwParts) o.visible = fwOk;
+  if (mesh.userData.rwGroup) mesh.userData.rwGroup.visible = rwOk;
+  else if (Array.isArray(mesh.userData.rwParts)) for (const o of mesh.userData.rwParts) o.visible = rwOk;
+  if (mesh.userData.namePlate) mesh.userData.namePlate.visible = rwOk && !!mesh.userData.namePlate.material.map;
+}
+function spawnDebris(x, z, teamCol, count) {
+  const n = count || 6;
+  for (let i = 0; i < n; i++) {
+    const col = i % 2 === 0 ? 0x161920 : (teamCol || 0xd81e2c);
+    const mat = new THREE.MeshLambertMaterial({ color: col });
+    const m = new THREE.Mesh(DEBRIS_GEO, mat);
+    m.position.set(x + rnd(-0.6, 0.6), rnd(0.25, 0.9), z + rnd(-0.6, 0.6));
+    m.scale.set(rnd(0.45, 1.35), rnd(0.6, 1.2), rnd(0.5, 1.3));
+    m.rotation.set(rnd(0, TAU), rnd(0, TAU), rnd(0, TAU));
+    scene.add(m);
+    DEBRIS.push({
+      m, life: rnd(1.8, 3.2),
+      vx: rnd(-7, 7), vy: rnd(3.2, 8.5), vz: rnd(-7, 7),
+      rx: rnd(-10, 10), ry: rnd(-10, 10), rz: rnd(-10, 10)
+    });
+  }
+  for (let k = 0; k < 8; k++) spawnParticle(x, z, 'spark', { y: rnd(0.3, 0.9) });
+}
+function updateDebris(dt) {
+  for (let i = DEBRIS.length - 1; i >= 0; i--) {
+    const d = DEBRIS[i];
+    d.life -= dt;
+    d.vy -= 18 * dt;
+    d.m.position.x += d.vx * dt;
+    d.m.position.y += d.vy * dt;
+    d.m.position.z += d.vz * dt;
+    if (d.m.position.y < 0.04) {
+      d.m.position.y = 0.04;
+      d.vy = Math.abs(d.vy) * 0.35;
+      d.vx *= 0.72; d.vz *= 0.72;
+    }
+    d.m.rotation.x += d.rx * dt; d.m.rotation.y += d.ry * dt; d.m.rotation.z += d.rz * dt;
+    if (d.life <= 0) {
+      scene.remove(d.m);
+      d.m.material.dispose();
+      DEBRIS.splice(i, 1);
+    }
+  }
+}
+function clearDebris() {
+  for (const d of DEBRIS) { scene.remove(d.m); d.m.material.dispose(); }
+  DEBRIS.length = 0;
+}
+function damageCar(c, part, amt) {
+  if (!c || c.inPit || G.state !== 'race') return;
+  if (c.frontWingHp === undefined) c.frontWingHp = 100;
+  if (c.rearWingHp === undefined) c.rearWingHp = 100;
+  const col = c.team ? c.team.col : 0xd81e2c;
+  if (part === 'front') {
+    const wasOk = c.frontWingHp > 45;
+    c.frontWingHp = Math.max(0, c.frontWingHp - amt);
+    if (wasOk && c.frontWingHp <= 45) {
+      setCarDamageVis(c.mesh, c.frontWingHp, c.rearWingHp);
+      spawnDebris(c.x + Math.sin(c.yaw) * 2.2, c.z + Math.cos(c.yaw) * 2.2, col, 7);
+      noiseBurst(0.24, 0.3, 600); sfx(140, .2, 'sawtooth', .08, 45);
+      if (c.isPlayer) toast('FRONT WING BROKEN — PIT TO REPAIR!', 3.2);
+    } else if (amt >= 12) spawnDebris(c.x + Math.sin(c.yaw) * 2.2, c.z + Math.cos(c.yaw) * 2.2, col, 2);
+  } else {
+    const wasOk = c.rearWingHp > 45;
+    c.rearWingHp = Math.max(0, c.rearWingHp - amt);
+    if (wasOk && c.rearWingHp <= 45) {
+      setCarDamageVis(c.mesh, c.frontWingHp, c.rearWingHp);
+      spawnDebris(c.x - Math.sin(c.yaw) * 2.4, c.z - Math.cos(c.yaw) * 2.4, col, 7);
+      noiseBurst(0.24, 0.3, 550); sfx(125, .22, 'sawtooth', .08, 40);
+      if (c.isPlayer) toast('REAR WING BROKEN — PIT TO REPAIR!', 3.2);
+    } else if (amt >= 12) spawnDebris(c.x - Math.sin(c.yaw) * 2.4, c.z - Math.cos(c.yaw) * 2.4, col, 2);
+  }
+}
+
 function carCollisions() {
   const cars = G.cars, L = TRACK.L;
   for (let i = 0; i < cars.length; i++) for (let j = i + 1; j < cars.length; j++) {
@@ -2607,16 +2706,25 @@ function carCollisions() {
       side = dd >= 0 ? 1 : -1;
       a.d -= side * penD * 0.55; b.d += side * penD * 0.55;
       a.v *= 0.9985; b.v *= 0.9985;
+      if (a.bumpCd <= 0 && b.bumpCd <= 0 && Math.abs(a.v - b.v) > 3) {
+        damageCar(a, 'front', 14); damageCar(b, 'front', 14);
+      }
     } else {
       // nose-to-tail: push apart along the track and match speeds
       const sgn = ds >= 0 ? 1 : -1, rear = sgn > 0 ? a : b, front = sgn > 0 ? b : a;
       const move = penS * 0.5 + 0.02;
       if (!rear.inPit) { rear.prog -= move; rear.s = mod(rear.prog + START_S, L); }
       if (!front.inPit) { front.prog += move * 0.3; front.s = mod(front.prog + START_S, L); }
+      const rel = Math.abs(rear.v - front.v);
       if (rear.v > front.v) rear.v = lerp(rear.v, front.v * 0.97, 0.6);
       else front.v = Math.max(front.v, rear.v * 1.01);
       side = dd >= 0 ? 1 : -1;
       a.d -= side * 0.02; b.d += side * 0.02;
+      if (rear.bumpCd <= 0 && front.bumpCd <= 0 && rel > 2.5) {
+        const dmg = clamp(rel * 2.6, 16, 62);
+        damageCar(rear, 'front', dmg);
+        damageCar(front, 'rear', dmg * 0.85);
+      }
     }
     // keep within track walls
     for (const c of [a, b]) {
@@ -2629,6 +2737,8 @@ function carCollisions() {
       a.bumpCd = b.bumpCd = 0.45; G.shake = Math.max(G.shake || 0, 0.3); noiseBurst(.12, .16, 420);
       const other = a.isPlayer ? b : a;
       if (G.player && !G.player.inPit) { G.player.psi += (G.player.d >= other.d ? 1 : -1) * 0.018; }
+    } else if (a.bumpCd <= 0 && b.bumpCd <= 0) {
+      a.bumpCd = b.bumpCd = 0.45;
     }
   }
 }
@@ -2800,6 +2910,7 @@ function startCelebrate(rank, fromMenu) {
   G.state = 'celebrate'; G.celebMode = 'donut'; G.celebT = 0; G.celebAngle = 0; G.celebRank = rank || 1;
   G.celebFromMenu = !!fromMenu;
   resetSkidMarks();
+  clearDebris();
   // place car cleanly on the start/finish straight for the victory show
   const sp = TRACK.sample(START_S, {});
   p.x = sp.x; p.z = sp.z; p.yawT = sp.yaw; p.yaw = sp.yaw; p.s = START_S; p.d = 0; p.v = 12; p.prevSkid = null;
@@ -3392,6 +3503,7 @@ function step(dt) {
   else return;
   updateCrews(dt);
   updateParticles(dt);
+  updateDebris(dt);
   // nitro flames on the player's car
   const p = G.player, fm = p && p.mesh && p.mesh.userData.flame;
   if (fm) {
@@ -3864,6 +3976,7 @@ function upgradeCar(root) {
     add(new THREE.BoxGeometry(.03, .38, .07), carbon, side * .13, .7, -2.44, -.35);              // swan-neck pylon
   }
   parent.add(wing);
+  root.userData.rwGroup = wing;
   return root;
 }
 const _buildCar = buildCar;
@@ -4013,7 +4126,8 @@ loadTrack = function (idx) {
   idx = clamp(idx | 0, 0, TRACK_DEFS.length - 1);
   applyTheme(TRACK_DEFS[idx].theme);
   showWorld(idx);
-  resetSkidMarks(); initMinimap(); resetCamera();
+  resetSkidMarks();
+  clearDebris(); initMinimap(); resetCamera();
   return TRACK;
 };
 const _buildCrews = buildCrews;
