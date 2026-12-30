@@ -114,12 +114,12 @@ const TRACK_DEFS = [
     ],
     theme: {
       ground: 'night', sky: 'night',
-      fog: { color: 0x121a33, near: 150, far: 900 },
-      hemi: { sky: 0x8ea8ff, ground: 0x1b2138, i: 0.66 },
-      sun: { color: 0xc4d4ff, i: 0.58, pos: [80, 150, -60] },
-      fill: { color: 0xff9a5a, i: 0.24, pos: [-90, 40, 80] },
-      sunDisc: 0xd7e2ff,
-      trees: { count: 70, seed: 3131, leaf: 0x143a2a, trunk: 0x2a2420, min: 0.6, span: 0.7 }
+      fog: { color: 0x1d294a, near: 210, far: 1150 },
+      hemi: { sky: 0xb5ccff, ground: 0x3e4c70, i: 1.08 },
+      sun: { color: 0xe8f0ff, i: 1.15, pos: [80, 150, -60] },
+      fill: { color: 0xffb882, i: 0.58, pos: [-90, 45, 80] },
+      sunDisc: 0xe6eeff,
+      trees: { count: 70, seed: 3131, leaf: 0x1e523c, trunk: 0x3a322c, min: 0.6, span: 0.7 }
     }
   }
 ];
@@ -485,29 +485,95 @@ const TEX = {};
     return tex(c, false, false);
   })();
 
-  // ---------- wheel (tyre + rim + coloured band) ----------
+  // ---------- wheel (high-res realistic F1 slick tyre + sidewall branding + forged rim) ----------
   const _wheelTexCache = {};
   TEX.wheelFor = function (ringHex) {
     const key = (ringHex >>> 0).toString(16).padStart(6, '0');
     if (_wheelTexCache[key]) return _wheelTexCache[key];
     const col = '#' + key;
-    const c = cv(128, 128, (x, w, h) => {
-      x.fillStyle = '#0c0d11'; x.fillRect(0, 0, w, h);
-      x.translate(64, 64);
-      // sidewall rings
-      x.fillStyle = '#15161b'; x.beginPath(); x.arc(0, 0, 62, 0, TAU); x.fill();
-      x.strokeStyle = '#2a2c33'; x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 57, 0, TAU); x.stroke();
-      x.strokeStyle = col; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 46, 0, TAU); x.stroke();
-      x.strokeStyle = 'rgba(255,255,255,.55)'; x.lineWidth = 2; x.setLineDash([4, 5]); x.beginPath(); x.arc(0, 0, 53, 0, TAU); x.stroke(); x.setLineDash([]);
-      // rim
-      const g = x.createRadialGradient(-6, -6, 2, 0, 0, 38); g.addColorStop(0, '#e8ecf2'); g.addColorStop(.6, '#9aa3b2'); g.addColorStop(1, '#3c4250');
-      x.fillStyle = g; x.beginPath(); x.arc(0, 0, 37, 0, TAU); x.fill();
-      x.fillStyle = '#1a1d25'; x.beginPath(); x.arc(0, 0, 30, 0, TAU); x.fill();
-      x.strokeStyle = col; x.lineWidth = 6; x.lineCap = 'round';
-      for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; x.beginPath(); x.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); x.lineTo(Math.cos(a) * 34, Math.sin(a) * 34); x.stroke(); }
-      x.fillStyle = '#ffd23f'; x.beginPath(); x.arc(0, 0, 9, 0, TAU); x.fill(); x.fillStyle = '#12141a'; x.beginPath(); x.arc(0, 0, 4, 0, TAU); x.fill();
+    const c = cv(512, 512, (x, w, h) => {
+      const cx = w / 2, cy = h / 2;
+      // base dark matte tyre rubber
+      x.fillStyle = '#111216'; x.fillRect(0, 0, w, h);
+      x.translate(cx, cy);
+      // radial rubber sidewall gradient (darker near bead, subtle sheen on bulge)
+      const sg = x.createRadialGradient(0, 0, 118, 0, 0, 250);
+      sg.addColorStop(0, '#0a0b0f');
+      sg.addColorStop(0.28, '#1b1d23');
+      sg.addColorStop(0.62, '#22252d');
+      sg.addColorStop(0.86, '#15171c');
+      sg.addColorStop(1, '#0d0e12');
+      x.fillStyle = sg; x.beginPath(); x.arc(0, 0, 254, 0, TAU); x.fill();
+      // fine rubber grain & concentric molding rings
+      for (let i = 0; i < 420; i++) {
+        const a = R() * TAU, rr = 148 + R() * 98;
+        x.fillStyle = R() < .5 ? 'rgba(255,255,255,.035)' : 'rgba(0,0,0,.09)';
+        x.fillRect(Math.cos(a) * rr, Math.sin(a) * rr, 2, 2);
+      }
+      x.strokeStyle = 'rgba(255,255,255,.06)'; x.lineWidth = 2;
+      for (const rr of [162, 178, 224, 238]) { x.beginPath(); x.arc(0, 0, rr, 0, TAU); x.stroke(); }
+      // subtle compound colour sidewall ring
+      x.strokeStyle = col; x.lineWidth = 10; x.globalAlpha = 0.92;
+      x.beginPath(); x.arc(0, 0, 198, 0, TAU); x.stroke();
+      // curved sidewall stencil branding arcs (inspired by real F1 slicks)
+      x.lineCap = 'round'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = 'italic 900 32px "Arial Black", Impact, Arial, sans-serif';
+      const drawArcText = (str, rArc, startAng, step) => {
+        for (let i = 0; i < str.length; i++) {
+          const a = startAng + i * step;
+          x.save(); x.rotate(a); x.translate(0, -rArc);
+          x.fillStyle = col; x.fillText(str[i], 0, 0);
+          x.restore();
+        }
+      };
+      drawArcText('F1GP SLICK', 216, -0.52, 0.115);
+      drawArcText('F1GP SLICK', 216, Math.PI - 0.52, 0.115);
+      x.globalAlpha = 1;
+      // outer metallic rim flange lip (matches selected tyre colour)
+      const lg = x.createRadialGradient(0, 0, 126, 0, 0, 152);
+      lg.addColorStop(0, '#090a0d');
+      lg.addColorStop(0.35, col);
+      lg.addColorStop(0.75, col);
+      lg.addColorStop(1, '#14161c');
+      x.fillStyle = lg; x.beginPath(); x.arc(0, 0, 152, 0, TAU); x.fill();
+      // machined rim lip rivets
+      x.fillStyle = 'rgba(0,0,0,.55)';
+      for (let i = 0; i < 16; i++) {
+        const a = i / 16 * TAU;
+        x.beginPath(); x.arc(Math.cos(a) * 141, Math.sin(a) * 141, 2.5, 0, TAU); x.fill();
+      }
+      // deep recessed concave forged rim well
+      const wg = x.createRadialGradient(-10, -10, 8, 0, 0, 130);
+      wg.addColorStop(0, '#1e222b');
+      wg.addColorStop(0.55, '#0c0e13');
+      wg.addColorStop(1, '#07080b');
+      x.fillStyle = wg; x.beginPath(); x.arc(0, 0, 128, 0, TAU); x.fill();
+      // 7 sculpted Y / twin forged spokes tinted in selected colour + dark face
+      for (let i = 0; i < 7; i++) {
+        const a = i / 7 * TAU;
+        x.save(); x.rotate(a);
+        // soft dark spoke body
+        x.fillStyle = '#181b22';
+        x.beginPath();
+        x.moveTo(-11, -34); x.lineTo(-22, -124); x.lineTo(-10, -126); x.lineTo(0, -68);
+        x.lineTo(10, -126); x.lineTo(22, -124); x.lineTo(11, -34); x.closePath();
+        x.fill();
+        // metallic coloured edge highlight on each spoke
+        x.strokeStyle = col; x.lineWidth = 4; x.globalAlpha = 0.85;
+        x.beginPath(); x.moveTo(-9, -38); x.lineTo(-16, -122); x.stroke();
+        x.beginPath(); x.moveTo(9, -38); x.lineTo(16, -122); x.stroke();
+        x.globalAlpha = 1;
+        x.restore();
+      }
+      // center-lock hub collar & machined nut
+      x.fillStyle = '#161920'; x.beginPath(); x.arc(0, 0, 44, 0, TAU); x.fill();
+      x.strokeStyle = '#9aa3b2'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, 34, 0, TAU); x.stroke();
+      x.strokeStyle = col; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 26, 0, TAU); x.stroke();
+      x.fillStyle = '#cfd6e2'; x.beginPath(); x.arc(0, 0, 18, 0, TAU); x.fill();
+      x.fillStyle = '#12141a'; x.beginPath(); x.arc(0, 0, 11, 0, TAU); x.fill();
     });
     const t = tex(c, false, false);
+    t.anisotropy = 4;
     _wheelTexCache[key] = t;
     return t;
   };
@@ -557,47 +623,69 @@ const TEX = {};
     return tex(c, false, false);
   })();
 
-  // ---------- paint textures per team ----------
+  // ---------- paint textures per team (512x512 modern diagonal F1 aero livery) ----------
   TEX.paint = function (primary, secondary, accent, num, name) {
-    const c = cv(256, 256, (x, w, h) => {
+    const c = cv(512, 512, (x, w, h) => {
+      // base primary coat
       x.fillStyle = primary; x.fillRect(0, 0, w, h);
-      // secondary side bands (v ~ .18-.3 and .7-.82)
-      x.fillStyle = secondary; x.fillRect(0, h * .17, w, h * .075); x.fillRect(0, h * .76, w, h * .075);
-      x.fillStyle = accent; x.fillRect(0, h * .255, w, h * .022); x.fillRect(0, h * .723, w, h * .022);
-      // top stripe
-      x.fillStyle = secondary; x.fillRect(0, h * .485, w, h * .03);
+      // subtle dark carbon lower skirt bands
+      x.fillStyle = 'rgba(10,12,18,.52)';
+      x.fillRect(0, 0, w, h * .09); x.fillRect(0, h * .91, w, h * .09);
+      // aggressive diagonal aero sidepod slashes (both flanks)
+      for (const flip of [false, true]) {
+        x.save();
+        if (flip) { x.translate(0, h); x.scale(1, -1); }
+        // main sweeping wedge
+        x.fillStyle = secondary;
+        x.beginPath(); x.moveTo(0, h * .12); x.lineTo(w * .74, h * .16); x.lineTo(w * .56, h * .28); x.lineTo(0, h * .27); x.closePath(); x.fill();
+        // sharp racing pinstripe accent above & below wedge
+        x.strokeStyle = accent; x.lineWidth = 6;
+        x.beginPath(); x.moveTo(0, h * .285); x.lineTo(w * .62, h * .29); x.lineTo(w * .88, h * .17); x.stroke();
+        // secondary speed chevron near rear intake
+        x.fillStyle = 'rgba(255,255,255,.16)';
+        x.beginPath(); x.moveTo(w * .14, h * .12); x.lineTo(w * .24, h * .12); x.lineTo(w * .12, h * .28); x.lineTo(w * .02, h * .28); x.closePath(); x.fill();
+        x.restore();
+      }
+      // top spine racing stripe with thin accent edges
+      x.fillStyle = secondary; x.fillRect(0, h * .472, w, h * .056);
+      x.fillStyle = accent; x.fillRect(0, h * .464, w, h * .01); x.fillRect(0, h * .526, w, h * .01);
+      // nose aero chevrons
+      x.fillStyle = accent; x.fillRect(w * .89, 0, w * .038, h);
+      x.fillStyle = secondary; x.fillRect(w * .855, 0, w * .024, h);
       // number roundels on both flanks (+X flank flipped horizontally so numbers read forward)
-      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w * .68, h * .215, 13, 0, TAU); x.fill();
-      x.fillStyle = '#12141c'; x.font = '900 15px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.fillText(String(num), w * .68, h * .215 + 1);
-      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w * .68, h * .785, 13, 0, TAU); x.fill();
-      x.save(); x.translate(w * .68, h * .785 + 1); x.scale(-1, 1);
-      x.fillStyle = '#12141c'; x.font = '900 15px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w * .69, h * .215, 25, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 3; x.stroke();
+      x.fillStyle = '#12141c'; x.font = '900 29px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillText(String(num), w * .69, h * .215 + 2);
+      x.fillStyle = '#ffffff'; x.beginPath(); x.arc(w * .69, h * .785, 25, 0, TAU); x.fill();
+      x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 3; x.stroke();
+      x.save(); x.translate(w * .69, h * .785 + 2); x.scale(-1, 1);
+      x.fillStyle = '#12141c'; x.font = '900 29px "Arial Black", Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       x.fillText(String(num), 0, 0);
       x.restore();
-      // nose accent
-      x.fillStyle = accent; x.fillRect(w * .9, 0, w * .035, h);
       // real F1 team branding along both flanks (flip +X flank so text never mirrors)
       const brandLabel = String(name || 'F1GP').toUpperCase();
-      const bFont = brandLabel.length > 10 ? 15 : brandLabel.length > 7 ? 18 : 21;
+      const bFont = brandLabel.length > 10 ? 29 : brandLabel.length > 7 ? 35 : 41;
       x.fillStyle = '#ffffff';
-      x.font = '900 ' + bFont + 'px "Arial Black", Impact, Arial, sans-serif';
+      x.font = 'italic 900 ' + bFont + 'px "Arial Black", Impact, Arial, sans-serif';
       x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.shadowColor = 'rgba(0,0,0,.65)'; x.shadowBlur = 3;
-      x.fillText(brandLabel, w * .38, h * .215);
-      x.save(); x.translate(w * .38, h * .785); x.scale(-1, 1);
+      x.shadowColor = 'rgba(0,0,0,.7)'; x.shadowBlur = 5;
+      x.fillText(brandLabel, w * .36, h * .215);
+      x.save(); x.translate(w * .36, h * .785); x.scale(-1, 1);
       x.fillText(brandLabel, 0, 0);
       x.restore();
-      // nose / rear sponsor marks
+      // lower flank sponsor marks
       x.shadowBlur = 0;
-      x.fillStyle = 'rgba(255,255,255,.88)'; x.font = '900 11px Arial, sans-serif';
-      x.save(); x.translate(w * .3, h * .952); x.scale(-1, 1); x.fillText(brandLabel.slice(0, 12), 0, 0); x.restore();
-      x.fillText('F1GPBROWSER', w * .3, h * .05);
-      // gloss streaks
-      const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,.10)'); g.addColorStop(.2, 'rgba(255,255,255,0)'); g.addColorStop(.8, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.18)');
+      x.fillStyle = 'rgba(255,255,255,.9)'; x.font = '900 20px Arial, sans-serif';
+      x.save(); x.translate(w * .32, h * .952); x.scale(-1, 1); x.fillText(brandLabel.slice(0, 12), 0, 0); x.restore();
+      x.fillText('F1GPBROWSER', w * .32, h * .048);
+      // metallic gloss sheen
+      const g = x.createLinearGradient(0, 0, w, 0);
+      g.addColorStop(0, 'rgba(255,255,255,.12)'); g.addColorStop(.25, 'rgba(255,255,255,0)');
+      g.addColorStop(.75, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.22)');
       x.fillStyle = g; x.fillRect(0, 0, w, h);
     });
-    return tex(c, false, false);
+    const t = tex(c, false, false); t.anisotropy = 4; return t;
   };
 })();
 
@@ -828,13 +916,76 @@ function rodMesh(a, b, r, mat) {
   m.quaternion.setFromUnitVectors(_up, _v1.clone().sub(_v0).normalize());
   return m;
 }
-const WHEEL_TREAD = new THREE.MeshLambertMaterial({ color: 0x131419 });
-const WHEEL_SIDE = new THREE.MeshLambertMaterial({ map: TEX.wheel });
-function makeWheel(width, sideMat) {
+const WHEEL_TREAD = new THREE.MeshPhongMaterial({ color: 0x16181e, shininess: 24, specular: 0x3f4552 });
+const WHEEL_SIDE = new THREE.MeshPhongMaterial({ map: TEX.wheel, shininess: 18, specular: 0x2c3038 });
+const WHEEL_RIM_CACHE = {};
+function makeTyreGeo(width) {
+  const key = width.toFixed(3);
+  if (WHEEL_RIM_CACHE[key]) return WHEEL_RIM_CACHE[key];
+  const hw = width * 0.5;
+  // rounded modern F1 slick cross-section profile (kept inside ±hw*0.95 so sidewall & 3D spokes never clip)
+  const pts = [
+    new THREE.Vector2(0.18, -hw * 0.86),
+    new THREE.Vector2(0.24, -hw * 0.92),
+    new THREE.Vector2(0.305, -hw * 0.95),
+    new THREE.Vector2(0.342, -hw * 0.89),
+    new THREE.Vector2(0.358, -hw * 0.68),
+    new THREE.Vector2(0.362, 0),
+    new THREE.Vector2(0.358, hw * 0.68),
+    new THREE.Vector2(0.342, hw * 0.89),
+    new THREE.Vector2(0.305, hw * 0.95),
+    new THREE.Vector2(0.24, hw * 0.92),
+    new THREE.Vector2(0.18, hw * 0.86)
+  ];
+  const g = new THREE.LatheGeometry(pts, 28);
+  g.rotateZ(Math.PI / 2);
+  g.computeVertexNormals();
+  WHEEL_RIM_CACHE[key] = g;
+  return g;
+}
+function makeWheel(width, sideMat, rimMat) {
   const pivot = new THREE.Group();
-  const g = new THREE.CylinderGeometry(0.36, 0.36, width, 20, 1, false); g.rotateZ(Math.PI / 2);
-  const mesh = new THREE.Mesh(g, [WHEEL_TREAD, sideMat || WHEEL_SIDE, sideMat || WHEEL_SIDE]);
-  pivot.add(mesh); pivot.userData.mesh = mesh;
+  const spin = new THREE.Group();
+  pivot.add(spin);
+  // rounded bulged F1 slick rubber carcass
+  const tyreMesh = new THREE.Mesh(makeTyreGeo(width), WHEEL_TREAD);
+  spin.add(tyreMesh);
+  const hw = width * 0.5;
+  const sideGeo = new THREE.CircleGeometry(0.325, 28);
+  const lipGeo = new THREE.TorusGeometry(0.212, 0.016, 8, 28);
+  const spokeGeo = new THREE.BoxGeometry(0.018, 0.175, 0.032);
+  const nutGeo = new THREE.CylinderGeometry(0.048, 0.056, 0.045, 12);
+  nutGeo.rotateZ(Math.PI / 2);
+  const nutMat = new THREE.MeshPhongMaterial({ color: 0xd0d7e2, shininess: 90, specular: 0xffffff });
+  const sm = sideMat || WHEEL_SIDE;
+  const rm = rimMat || new THREE.MeshPhongMaterial({ color: 0xe0242f, shininess: 95, specular: 0xffffff });
+  for (const sgn of [-1, 1]) {
+    // high-res sidewall + compound stencil disc proud of the rubber bulge
+    const face = new THREE.Mesh(sideGeo, sm);
+    face.position.x = sgn * (hw * 0.96);
+    face.rotation.y = sgn > 0 ? Math.PI / 2 : -Math.PI / 2;
+    spin.add(face);
+    // real 3D metallic coloured rim flange ring
+    const lip = new THREE.Mesh(lipGeo, rm);
+    lip.position.x = sgn * (hw * 0.99);
+    lip.rotation.y = Math.PI / 2;
+    spin.add(lip);
+    // 7 real 3D coloured spokes inside the rim well (update instantaneously when colour changes)
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU;
+      const sp = new THREE.Mesh(spokeGeo, rm);
+      sp.position.set(sgn * (hw * 0.985), Math.cos(a) * 0.115, Math.sin(a) * 0.115);
+      sp.rotation.x = a;
+      spin.add(sp);
+    }
+    // protruding machined center-lock wheel nut
+    const nut = new THREE.Mesh(nutGeo, nutMat);
+    nut.position.x = sgn * (hw * 1.005);
+    spin.add(nut);
+  }
+  pivot.userData.mesh = spin;
+  pivot.userData.rimMat = rm;
+  pivot.userData.sideMat = sm;
   return pivot;
 }
 function makeNamePlateTex(text, bgHex, fgHex) {
@@ -851,9 +1002,29 @@ function makeNamePlateTex(text, bgHex, fgHex) {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
 }
 function setCarTyreColor(mesh, ringHex) {
-  if (!mesh || !mesh.userData || !mesh.userData.wheelSideMat) return;
-  mesh.userData.wheelSideMat.map = TEX.wheelFor(ringHex != null ? ringHex : 0xe0242f);
-  mesh.userData.wheelSideMat.needsUpdate = true;
+  if (!mesh || !mesh.userData) return;
+  const col = (ringHex !== undefined && ringHex !== null && !isNaN(+ringHex)) ? (+ringHex >>> 0) : 0xe0242f;
+  const tex = TEX.wheelFor(col);
+  if (mesh.userData.wheelSideMat) {
+    mesh.userData.wheelSideMat.map = tex;
+    mesh.userData.wheelSideMat.needsUpdate = true;
+  }
+  if (mesh.userData.wheelRimMat) {
+    mesh.userData.wheelRimMat.color.setHex(col);
+    mesh.userData.wheelRimMat.needsUpdate = true;
+  }
+  if (Array.isArray(mesh.userData.wheels)) {
+    for (const pv of mesh.userData.wheels) {
+      if (pv.userData && pv.userData.rimMat) {
+        pv.userData.rimMat.color.setHex(col);
+        pv.userData.rimMat.needsUpdate = true;
+      }
+      if (pv.userData && pv.userData.sideMat) {
+        pv.userData.sideMat.map = tex;
+        pv.userData.sideMat.needsUpdate = true;
+      }
+    }
+  }
 }
 function setCarNamePlate(mesh, name, team) {
   if (!mesh || !mesh.userData || !mesh.userData.namePlate) return;
@@ -938,16 +1109,17 @@ function buildCar(team) {
       tilt.add(rodMesh([s * .30, .45, fz - .03], [s * .80, .43, z], .022, carbon));
     }
   }
-  // wheels (unsprung, attached to root) — per-car sidewall material for custom tyre colours
-  const wheelSideMat = new THREE.MeshLambertMaterial({ map: TEX.wheel });
+  // wheels (unsprung, attached to root) — per-car sidewall & 3D metallic rim materials for custom tyre colours
+  const wheelSideMat = new THREE.MeshPhongMaterial({ map: TEX.wheel, shininess: 20, specular: 0x303642 });
+  const wheelRimMat = new THREE.MeshPhongMaterial({ color: 0xe0242f, shininess: 95, specular: 0xffffff });
   const wheels = [];
   for (const [x, z, w, front] of [[.83, 1.78, .32, 1], [-.83, 1.78, .32, 1], [.84, -1.86, .40, 0], [-.84, -1.86, .40, 0]]) {
-    const pv = makeWheel(w, wheelSideMat); pv.position.set(x, .36, z); pv.userData.front = front; root.add(pv); wheels.push(pv);
+    const pv = makeWheel(w, wheelSideMat, wheelRimMat); pv.position.set(x, .36, z); pv.userData.front = front; root.add(pv); wheels.push(pv);
   }
   // soft blob shadow
   const sh = new THREE.Mesh(GEO.shadow, new THREE.MeshBasicMaterial({ map: TEX.shadow, transparent: true, depthWrite: false, opacity: .95 }));
   sh.rotation.x = -Math.PI / 2; sh.position.set(0, .055, -.05); sh.renderOrder = 2; root.add(sh);
-  root.userData = { tilt, wheels, lightMat, team, spin: 0, wheelSideMat, namePlate };
+  root.userData = { tilt, wheels, lightMat, team, spin: 0, wheelSideMat, wheelRimMat, namePlate };
   return root;
 }
 
@@ -1152,51 +1324,57 @@ function buildWorld() {
   // right (outside) wall: reverse uPerM so text reads left-to-right when driving forward
   addRibbon(0, TRACK.L, { dL: M_WALL.R, dR: M_WALL.R, yL: 0, yR: 1.15, wall: true, uPerM: -1 / 25.6, step: 1.8 }, wallMat);
   // left wall: skips pit complex & wide entry slip road
-  addRibbon(PIT.out1 + 12, TRACK.L + PIT.in0 - 68, { dL: M_WALL.L, dR: M_WALL.L, yL: 0, yR: 1.15, wall: true, uPerM: 1 / 25.6, step: 1.8 }, wallMat);
+  const pitSlipIn = PIT.in0 - 55; // wide entry slip road starts where the 50m board is
+  // left wall: stops cleanly right where the entry slip road tapers off the main road
+  addRibbon(PIT.out1 + 12, TRACK.L + pitSlipIn - 2, { dL: M_WALL.L, dR: M_WALL.L, yL: 0, yR: 1.15, wall: true, uPerM: 1 / 25.6, step: 1.8 }, wallMat);
 
   // ---- pit lane ----
   const pitMat = new THREE.MeshLambertMaterial({ map: TEX.pit, side: THREE.DoubleSide });
-  const pitSlipIn = PIT.in0 - 55; // wide entry slip road starts where the 50m board is
-  // big entry slip road apron widening smoothly from main track edge into pit lane
+  // smooth tapered entry slip road starting flush at the main road edge (HALF_W)
   addRibbon(pitSlipIn, PIT.in0, {
-    dL: s => lerp(HALF_W + 4.8, PIT.maxD, smooth(pitSlipIn, PIT.in0, s)),
-    dR: HALF_W - 0.1, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5
+    dL: s => lerp(HALF_W, PIT.maxD, smooth(pitSlipIn, PIT.in0, s)),
+    dR: HALF_W - 0.15, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5
   }, pitMat, 0);
   addRibbon(PIT.in0, PIT.in1, { dL: PIT.maxD, dR: (s, ss, t) => lerp(HALF_W, PIT.wallD, smooth(PIT.in0, PIT.in1, s)), yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   addRibbon(PIT.in1, PIT.out0, { dL: PIT.maxD, dR: PIT.wallD, yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
   addRibbon(PIT.out0, PIT.out1, { dL: PIT.maxD, dR: (s, ss, t) => lerp(PIT.wallD, HALF_W, smooth(PIT.out0, PIT.out1, s)), yL: .012, yR: .012, vPerM: 1 / 12, step: 1.5 }, pitMat);
-  // ---- pit entry advance markings on the widened slip road ----
+  // ---- pit entry advance markings on the tapered slip road ----
   const pitArrowMat = new THREE.MeshBasicMaterial({ map: TEX.pitArrow, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, opacity: .96 });
   const pitDashMat = new THREE.MeshBasicMaterial({ map: TEX.pitDash, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, opacity: .96 });
   const pitInLblTex = TEX.makeRoadLabel('PIT IN', '#111622', '#ffd23f'); ENV.ownedTex.push(pitInLblTex);
   const pitExitLblTex = TEX.makeRoadLabel('PIT EXIT', '#111622', '#25e0ff'); ENV.ownedTex.push(pitExitLblTex);
   // bold dashed lead-in line separating the pit entry slip road from the main racing surface
-  addRibbon(pitSlipIn - 10, PIT.in0, {
+  addRibbon(pitSlipIn, PIT.in0, {
     dL: HALF_W + 0.35, dR: HALF_W - 0.3,
     yL: .034, yR: .034, vPerM: 1 / 5.5, step: 1.4
   }, pitDashMat, 2);
-  // large painted yellow chevrons along the entire entry slip road
-  for (const sC of [pitSlipIn + 8, pitSlipIn + 24, pitSlipIn + 40, PIT.in0 - 2]) {
-    const dc = lerp(HALF_W + 2.4, HALF_W + 4.8, smooth(pitSlipIn, PIT.in0 + 4, sC));
-    addRibbon(sC - 5.5, sC + 5.5, { dL: dc + 2.0, dR: dc - 2.0, yL: .035, yR: .035, vPerM: 1 / 11, step: 1.5 }, pitArrowMat, 2);
+  // painted yellow chevrons centered cleanly along the tapered entry slip road
+  for (const sC of [pitSlipIn + 16, pitSlipIn + 30, pitSlipIn + 44, PIT.in0 - 2]) {
+    const outer = lerp(HALF_W, PIT.maxD, smooth(pitSlipIn, PIT.in0, sC));
+    const dc = (HALF_W + outer) * 0.5;
+    const hw = Math.min(2.0, Math.max(0.8, (outer - HALF_W) * 0.38));
+    addRibbon(sC - 5.0, sC + 5.0, { dL: dc + hw, dR: dc - hw, yL: .035, yR: .035, vPerM: 1 / 10, step: 1.5 }, pitArrowMat, 2);
   }
-  // PIT IN road labels on the slip road
-  addRibbon(pitSlipIn + 14, pitSlipIn + 22, { dL: HALF_W + 5.0, dR: HALF_W + 0.5, yL: .036, yR: .036, step: 1.5 },
+  // PIT IN road labels on the wider part of the slip road
+  addRibbon(pitSlipIn + 34, pitSlipIn + 42, { dL: HALF_W + 6.4, dR: HALF_W + 1.8, yL: .036, yR: .036, step: 1.5 },
     new THREE.MeshBasicMaterial({ map: pitInLblTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 3);
   addRibbon(PIT.in0 + 2, PIT.in0 + 10, { dL: HALF_W + 5.2, dR: HALF_W + 0.5, yL: .036, yR: .036, step: 1.5 },
     new THREE.MeshBasicMaterial({ map: pitInLblTex, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 3);
-  // oversized high-visibility pit marker boards beside the slip road
+  // oversized high-visibility double-faced pit marker boards (FrontSide back-to-back so text NEVER mirrors)
   const pitSignPostMat = new THREE.MeshLambertMaterial({ color: 0x222938 });
   for (const [offS, lbl, bg] of [[pitSlipIn, 'PIT 50M', '#d81e2c'], [PIT.in0 - 28, 'PIT 25M', '#ff8a1f'], [PIT.in0 - 4, 'PIT IN →', '#19a84b']]) {
     const sTex = TEX.makeRoadLabel(lbl, bg, '#ffffff'); ENV.ownedTex.push(sTex);
     const sp = TRACK.sample(mod(offS, TRACK.L), {});
     const grp = new THREE.Group();
-    const bd = lerp(HALF_W + 6.4, PIT.maxD + 1.2, smooth(pitSlipIn, PIT.in0, offS));
+    const bd = lerp(HALF_W + 2.4, PIT.maxD + 1.2, smooth(pitSlipIn, PIT.in0, offS));
     grp.position.set(sp.x + sp.nx * bd, 0, sp.z + sp.nz * bd);
     grp.rotation.y = sp.yaw;
     const post = new THREE.Mesh(new THREE.BoxGeometry(.22, 2.8, .22), pitSignPostMat); post.position.set(0, 1.4, 0); grp.add(post);
-    const brd = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.65), new THREE.MeshBasicMaterial({ map: sTex, side: THREE.DoubleSide }));
-    brd.position.set(0, 3.05, 0); brd.rotation.y = Math.PI; grp.add(brd);
+    const fMat = new THREE.MeshBasicMaterial({ map: sTex, side: THREE.FrontSide });
+    const brdA = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.65), fMat);
+    brdA.position.set(0, 3.05, -0.05); brdA.rotation.y = Math.PI; grp.add(brdA);
+    const brdB = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.65), fMat);
+    brdB.position.set(0, 3.05, 0.05); grp.add(brdB);
     WGRP.add(grp);
   }
   // ---- bigger pit exit slip road WITH dotted blend marks AFTER PIT.out0 ----
@@ -2994,7 +3172,20 @@ function renderGarage() {
   show(html); ovEl.classList.add('side'); ovEl.querySelector('.panel').scrollTop = y;
   const restyle = () => { saveGame(); sfx(520, .06, 'square', .04); setupCars(); resetCamera(); renderGarage(); };
   ovEl.querySelectorAll('#gPaint .chip').forEach(b => b.onclick = () => { SAVE.paint = b.dataset.paint === '' ? null : +b.dataset.paint; restyle(); });
-  ovEl.querySelectorAll('#gTyre .chip').forEach(b => b.onclick = () => { SAVE.tyreCol = +b.dataset.tyre; restyle(); });
+  const gTyre = $('gTyre');
+  if (gTyre) {
+    gTyre.onclick = e => {
+      const b = e.target && e.target.closest ? e.target.closest('.chip') : null;
+      if (!b) return;
+      const col = Number(b.getAttribute('data-tyre'));
+      if (isNaN(col)) return;
+      SAVE.tyreCol = col;
+      saveGame(); sfx(520, .06, 'square', .04);
+      if (G.player && G.player.mesh) setCarTyreColor(G.player.mesh, col);
+      gTyre.querySelectorAll('.chip').forEach(q => q.classList.toggle('on', q === b));
+      render();
+    };
+  }
   ovEl.querySelectorAll('#gBrands .chip').forEach(b => b.onclick = () => { SAVE.brand = +b.dataset.brand; SAVE.paint = null; restyle(); });
   $('gName').onchange = e => { SAVE.name = e.target.value.replace(/[<>&"']/g, '').trim().toUpperCase(); e.target.value = SAVE.name; saveGame(); setupCars(); resetCamera(); };
   $('gBack').onclick = () => { sfx(420, .07, 'square', .04); openMenu(); };
@@ -3223,7 +3414,7 @@ function hdrSky() {
   const night = TRACK_DEFS[TRACK_IDX].theme.sky === 'night', key = (SAVE.weather || 'dry') + night;
   if (skies[key]) return skies[key];
   const W = 512, H = 256, data = new Uint16Array(W * H * 4), h = THREE.DataUtils.toHalfFloat;
-  const cover = SAVE.weather === 'rain' ? .95 : SAVE.weather === 'cloudy' ? .7 : .25, dim = (night ? .15 : 1) * (SAVE.weather === 'rain' ? .55 : 1);
+  const cover = SAVE.weather === 'rain' ? .95 : SAVE.weather === 'cloudy' ? .7 : .25, dim = (night ? .42 : 1) * (SAVE.weather === 'rain' ? .82 : 1);
   const noise = (a, v) => .5 + .25 * Math.sin(a * 3 + v * 17) + .15 * Math.sin(a * 7 - v * 29) + .1 * Math.sin(a * 17 + v * 53);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const v = y / H, a = x / W * TAU, up = clamp((v - .5) * 2, 0, 1), i = (y * W + x) * 4;
@@ -3260,10 +3451,23 @@ function applyGraphics() {
 }
 
 /* ============ setup, weather, racing line, finish effects ============ */
-const WX = { dry: { name: 'Dry', grip: 1, filter: '' }, cloudy: { name: 'Cloudy', grip: .96, filter: 'brightness(.82) saturate(.7)' }, rain: { name: 'Rain', grip: .8, filter: 'brightness(.66) saturate(.6)' } };
+const WX = { dry: { name: 'Dry', grip: 1, filter: '' }, cloudy: { name: 'Cloudy', grip: .96, filter: 'brightness(.93) saturate(.88)' }, rain: { name: 'Rain', grip: .8, filter: 'brightness(.90) saturate(.88) contrast(1.06)' } };
 const wx = () => WX[SAVE.weather] || WX.dry;
 const setup = () => Object.assign({ fw: 3, rw: 3, bp: 3, bias: 57 }, SAVE.setup);
-const HELMETS = [['Classic', null, null], ['Flame', '#e10600', '#ffd000'], ['Ocean', '#0a58ca', '#25e0ff'], ['Stealth', '#111216', '#8a8f96'], ['Candy', '#ff4fa3', '#ffffff']];
+const HELMETS = [
+  ['Classic', null, null],
+  ['Scuderia', '#d80000', '#ffd23f'],
+  ['Silver Teal', '#c4ccd8', '#00d2be'],
+  ['Bull Blue', '#16255c', '#ff2d2d'],
+  ['Papaya', '#ff7a00', '#14161c'],
+  ['British Green', '#00665e', '#d4ff3f'],
+  ['Alpine Pink', '#0090ff', '#ff5aa8'],
+  ['Stealth', '#14161c', '#8a8f96'],
+  ['Solar', '#ffd000', '#111216'],
+  ['Ice Cyan', '#f2f4f8', '#25e0ff'],
+  ['Emerald Gold', '#118f4b', '#ffd23f'],
+  ['Violet', '#6b2fd6', '#25e0ff']
+];
 const ENGINES = [['V6 Turbo', 0, null, 1], ['V8 Growl', 200, 'sawtooth', .72], ['V10 Scream', 400, 'sawtooth', 1.45], ['Electric', 300, 'sine', 1.8]];
 const fx = (id) => { let e = $(id); if (!e) { e = document.createElement('div'); e.id = id; document.body.appendChild(e); } return e; };
 
@@ -3525,6 +3729,15 @@ function upgradeCar(root) {
     if (p.z < -2.55 && p.z > -2.82 && p.y > .8) flat.push(o);   // the old flat plank wing
     o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
   });
+  // keep tyre/rim colour references pointing to the live converted PBR materials!
+  if (root.userData.wheelSideMat && cache.has(root.userData.wheelSideMat)) root.userData.wheelSideMat = cache.get(root.userData.wheelSideMat);
+  if (root.userData.wheelRimMat && cache.has(root.userData.wheelRimMat)) root.userData.wheelRimMat = cache.get(root.userData.wheelRimMat);
+  if (Array.isArray(root.userData.wheels)) {
+    for (const pv of root.userData.wheels) {
+      if (pv.userData && pv.userData.sideMat && cache.has(pv.userData.sideMat)) pv.userData.sideMat = cache.get(pv.userData.sideMat);
+      if (pv.userData && pv.userData.rimMat && cache.has(pv.userData.rimMat)) pv.userData.rimMat = cache.get(pv.userData.rimMat);
+    }
+  }
   if (flat.length >= 3) { paint = flat[0].material; trim = flat[1].material; flat.forEach(o => { o.visible = false; }); }
   if (!paint) return root;
   const wing = new THREE.Group(), carbon = carbonMat(), parent = flat[0].parent;

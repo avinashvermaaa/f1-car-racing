@@ -1,7 +1,7 @@
 # f1-car-racing
 claude + opencode (deepseek free)
 
-# Pixel GP: Formula Grand Prix
+# f1gpbrowser: Formula Grand Prix
 
 A 3D Formula racing game that runs in the browser. You start 8th on an 8-car grid and race your way forward, managing nitro, tyres and fuel.
 
@@ -20,9 +20,9 @@ No installation or build step is needed. An internet connection is only used to 
   - Dune Harbor (desert speedway)
   - Alpine Ridge (technical forest)
   - Harbor Night (street, dusk)
-- Real F1 team names and colours, body and tyre colours, driver name and number
-- Aero and brake setup, helmet designs and unlockable engine sounds
-- Dry, cloudy and rainy weather; rain lowers grip and adds reflections
+- Real F1 team names and diagonal aero liveries, body and tyre colours (3D slick tyres with colour-matched spokes & rim lips), driver name and number
+- Aero and brake setup, 12 team-matched helmet designs and unlockable engine sounds
+- Dry, cloudy and rainy weather; rain lowers grip and adds reflections, tuned for clear visibility on Harbor Night
 - Car shadows and a generated HDR-style sky
 - Racing line with braking zones
 - Animated pit crews, finish banner, podium and celebrations (donuts, burnout, victory)
@@ -74,7 +74,8 @@ Turn the racing line and sound on or off.
 |---|---|
 | Front and rear wing | More wing adds grip but slows acceleration |
 | Brake power and balance | Changes stopping force and turning under braking |
-| Helmet | Five designs |
+| Helmet | 12 team-matched F1 designs |
+| Tyre colour | 8 compound colours (updates 3D spokes, rim lip and sidewall stencil) |
 | Engine sound | V6 Turbo (free), V8 Growl (200), V10 Scream (400), Electric (300 coins) |
 
 ## Garage upgrades
