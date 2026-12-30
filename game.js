@@ -988,18 +988,110 @@ function makeWheel(width, sideMat, rimMat) {
   pivot.userData.sideMat = sm;
   return pivot;
 }
-function makeNamePlateTex(text, bgHex, fgHex) {
+/* -------- animated red LED dot-matrix pixel rear wing nameplate -------- */
+const PIXEL_FONT_5 = {
+  A: ['01110', '10001', '11111', '10001', '10001'], B: ['11110', '10001', '11110', '10001', '11110'],
+  C: ['01111', '10000', '10000', '10000', '01111'], D: ['11110', '10001', '10001', '10001', '11110'],
+  E: ['11111', '10000', '11110', '10000', '11111'], F: ['11111', '10000', '11110', '10000', '10000'],
+  G: ['01111', '10000', '10111', '10001', '01110'], H: ['10001', '10001', '11111', '10001', '10001'],
+  I: ['111', '010', '010', '010', '111'], J: ['00111', '00010', '00010', '10010', '01100'],
+  K: ['10001', '10010', '11100', '10010', '10001'], L: ['10000', '10000', '10000', '10000', '11111'],
+  M: ['10001', '11011', '10101', '10001', '10001'], N: ['10001', '11001', '10101', '10011', '10001'],
+  O: ['01110', '10001', '10001', '10001', '01110'], P: ['11110', '10001', '11110', '10000', '10000'],
+  Q: ['01110', '10001', '10001', '10010', '01101'], R: ['11110', '10001', '11110', '10010', '10001'],
+  S: ['01111', '10000', '01110', '00001', '11110'], T: ['11111', '00100', '00100', '00100', '00100'],
+  U: ['10001', '10001', '10001', '10001', '01110'], V: ['10001', '10001', '10001', '01010', '00100'],
+  W: ['10001', '10001', '10101', '11011', '10001'], X: ['10001', '01010', '00100', '01010', '10001'],
+  Y: ['10001', '01010', '00100', '00100', '00100'], Z: ['11111', '00010', '00100', '01000', '11111'],
+  '0': ['01110', '10011', '10101', '11001', '01110'], '1': ['010', '110', '010', '010', '111'],
+  '2': ['01110', '10001', '00110', '01000', '11111'], '3': ['11110', '00001', '01110', '00001', '11110'],
+  '4': ['10010', '10010', '11111', '00010', '00010'], '5': ['11111', '10000', '11110', '00001', '11110'],
+  '6': ['01110', '10000', '11110', '10001', '01110'], '7': ['11111', '00001', '00010', '00100', '00100'],
+  '8': ['01110', '10001', '01110', '10001', '01110'], '9': ['01110', '10001', '01111', '00001', '01110'],
+  '.': ['0', '0', '0', '0', '1'], '-': ['000', '000', '111', '000', '000'],
+  '>': ['100', '010', '001', '010', '100'], ' ': ['00', '00', '00', '00', '00']
+};
+function buildPixelCols(str) {
+  const txt = ((str || 'YOU').slice(0, 12).toUpperCase() + '  >  ');
+  const cols = [];
+  for (const ch of txt) {
+    const g = PIXEL_FONT_5[ch] || PIXEL_FONT_5[' '];
+    const cw = g[0].length;
+    for (let cx = 0; cx < cw; cx++) {
+      let colBits = 0;
+      for (let cy = 0; cy < 5; cy++) if (g[cy][cx] === '1') colBits |= (1 << cy);
+      cols.push(colBits);
+    }
+    cols.push(0); // 1-pixel spacer
+  }
+  return cols;
+}
+function drawPixelPlate(state, scrollCol, time) {
+  const { ctx, w, h, cols, tex } = state;
+  const ROWS = 5, COLS = 25;
+  // dark sleek housing bezel
+  ctx.fillStyle = '#18060b'; ctx.fillRect(0, 0, w, h);
+  // glowing crimson-red rounded LED panel (matching reference badge)
+  const bg = ctx.createRadialGradient(w * 0.34, h * 0.16, 4, w * 0.5, h * 0.5, w * 0.62);
+  bg.addColorStop(0, '#ff4572');
+  bg.addColorStop(0.38, '#f01544');
+  bg.addColorStop(1, '#a8062a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(6, 5, w - 12, h - 10);
+  // subtle top bevel shine
+  ctx.fillStyle = 'rgba(255,255,255,.16)';
+  ctx.fillRect(10, 6, w - 20, 4);
+  const padX = 12, padY = 10;
+  const cellW = (w - padX * 2) / COLS;
+  const cellH = (h - padY * 2) / ROWS;
+  const dot = Math.min(cellW, cellH) * 0.7;
+  const pulse = 0.92 + 0.08 * Math.sin(time * 7);
+  const len = cols.length;
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const bit = cols[(scrollCol + c) % len] & (1 << r);
+      const px = padX + c * cellW + (cellW - dot) * 0.5;
+      const py = padY + r * cellH + (cellH - dot) * 0.5;
+      if (bit) {
+        ctx.shadowColor = 'rgba(255,130,170,.95)';
+        ctx.shadowBlur = 7;
+        ctx.fillStyle = pulse > 0.94 ? '#ffffff' : '#ffeef2';
+        ctx.fillRect(px, py, dot, dot);
+      } else {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(255,220,232,.20)';
+        ctx.fillRect(px + dot * 0.08, py + dot * 0.08, dot * 0.84, dot * 0.84);
+      }
+    }
+  }
+  ctx.shadowBlur = 0;
+  tex.needsUpdate = true;
+}
+function makeNamePlateTex(text) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const x = c.getContext('2d');
-  x.fillStyle = bgHex || '#111622'; x.fillRect(0, 0, 256, 64);
-  x.fillStyle = '#ffd23f'; x.fillRect(0, 0, 256, 5); x.fillRect(0, 59, 256, 5);
-  x.fillStyle = fgHex || '#ffffff';
-  const label = (text || 'YOU').slice(0, 12).toUpperCase();
-  const fs = label.length > 9 ? 28 : label.length > 6 ? 34 : 40;
-  x.font = '900 ' + fs + 'px "Arial Black", Impact, Arial, sans-serif';
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillText(label, 128, 33);
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4;
+  const state = { canvas: c, ctx: c.getContext('2d'), w: 256, h: 64, tex: t, cols: buildPixelCols(text), text: text || 'YOU', acc: 0, lastCol: -1 };
+  drawPixelPlate(state, 0, 0);
+  t.userData = state;
+  return t;
+}
+let _npTimer = 0;
+function updateNamePlates(dt) {
+  if (!G.cars || !G.cars.length) return;
+  _npTimer += dt;
+  if (_npTimer < 0.085) return; // crisp ~12 FPS LED matrix marquee tick
+  const step = _npTimer; _npTimer = 0;
+  for (const car of G.cars) {
+    const np = car.mesh && car.mesh.userData && car.mesh.userData.namePlate;
+    if (!np || !np.visible || !np.material.map || !np.material.map.userData) continue;
+    const st = np.material.map.userData;
+    st.acc += step * 6.5;
+    const col = Math.floor(st.acc) % st.cols.length;
+    if (col !== st.lastCol) {
+      st.lastCol = col;
+      drawPixelPlate(st, col, G.time);
+    }
+  }
 }
 function setCarTyreColor(mesh, ringHex) {
   if (!mesh || !mesh.userData) return;
@@ -2336,34 +2428,44 @@ function updateCarSkidMarks(c, active, lock) {
 
 /* ------------------------- particles / smoke -------------------------- */
 const PARTS = [];
+// multi-lobe volumetric smoke puff sprite (organic billowing cloud, not a plain flat dot)
 const softTex = (() => {
-  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
-  const g = x.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  const lobes = [[64, 64, 46, .58], [46, 52, 34, .46], [84, 54, 34, .44], [52, 82, 32, .42], [80, 78, 30, .4], [64, 40, 28, .36], [36, 68, 24, .32]];
+  for (const [lx, ly, r, a] of lobes) {
+    const g = x.createRadialGradient(lx, ly, 2, lx, ly, r);
+    g.addColorStop(0, 'rgba(255,255,255,' + a + ')');
+    g.addColorStop(0.55, 'rgba(255,255,255,' + (a * 0.45) + ')');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(lx - r, ly - r, r * 2, r * 2);
+  }
+  return new THREE.CanvasTexture(c);
 })();
-const PART_N = 240;
+const PART_N = 420;
 for (let i = 0; i < PART_N; i++) {
   const m = new THREE.SpriteMaterial({ map: softTex, transparent: true, opacity: 0, depthWrite: false, color: 0xffffff });
   const sp = new THREE.Sprite(m); sp.visible = false; scene.add(sp);
-  PARTS.push({ sp, life: 0, max: 1, vx: 0, vy: 0, vz: 0, grow: 1, a0: 1, s0: 1, drag: 0 });
+  PARTS.push({ sp, life: 0, max: 1, vx: 0, vy: 0, vz: 0, grow: 1, a0: 1, s0: 1, drag: 0, rot: 0, vrot: 0 });
 }
 let partCursor = 0, smokeSpawned = 0;
 function spawnParticle(x, z, type, opt) {
   opt = opt || {};
   const p = PARTS[partCursor]; partCursor = (partCursor + 1) % PARTS.length;
-  const m = p.sp.material; p.drag = 0; p.grav = 0;
-  if (type === 'tyre' || type === 'smoke') {   // rubber / tyre smoke — grey, low, expands and drifts
-    m.color.setHex(opt.dark ? 0xafb6c2 : 0xe2e6ec);
-    p.s0 = opt.s0 !== undefined ? opt.s0 : 0.42; p.grow = opt.grow !== undefined ? opt.grow : 3.4; p.a0 = opt.a0 !== undefined ? opt.a0 : 0.4;
-    p.max = opt.max !== undefined ? opt.max : (0.6 + Math.random() * 0.35);
-    p.vx = opt.vx !== undefined ? opt.vx : rnd(-1.1, 1.1); p.vy = opt.vy !== undefined ? opt.vy : rnd(0.6, 1.7); p.vz = opt.vz !== undefined ? opt.vz : rnd(-1.1, 1.1);
-    p.drag = 1.5; smokeSpawned++;
-  } else if (type === 'heavySmoke') {          // thick dark burnt-rubber smoke for donuts & burnouts
-    m.color.setHex(opt.dark ? 0x353942 : 0x5f6572);
-    p.s0 = opt.s0 !== undefined ? opt.s0 : 0.72; p.grow = opt.grow !== undefined ? opt.grow : 5.4; p.a0 = opt.a0 !== undefined ? opt.a0 : 0.68;
-    p.max = opt.max !== undefined ? opt.max : (1.1 + Math.random() * 0.65);
-    p.vx = opt.vx !== undefined ? opt.vx : rnd(-1.8, 1.8); p.vy = opt.vy !== undefined ? opt.vy : rnd(1.0, 2.6); p.vz = opt.vz !== undefined ? opt.vz : rnd(-1.8, 1.8);
-    p.drag = 1.25; smokeSpawned++;
+  const m = p.sp.material; p.drag = 0; p.grav = 0; p.rot = rnd(0, TAU); p.vrot = 0;
+  if (type === 'tyre' || type === 'smoke') {   // realistic volumetric race tyre smoke
+    const shades = [0xd8dce3, 0xbec5d0, 0xa2aab7];
+    m.color.setHex(opt.dark ? 0x6f7684 : shades[(Math.random() * shades.length) | 0]);
+    p.s0 = opt.s0 !== undefined ? opt.s0 : 0.48; p.grow = opt.grow !== undefined ? opt.grow : 3.9; p.a0 = opt.a0 !== undefined ? opt.a0 : 0.48;
+    p.max = opt.max !== undefined ? opt.max : (0.75 + Math.random() * 0.45);
+    p.vx = opt.vx !== undefined ? opt.vx : rnd(-1.2, 1.2); p.vy = opt.vy !== undefined ? opt.vy : rnd(0.7, 1.9); p.vz = opt.vz !== undefined ? opt.vz : rnd(-1.2, 1.2);
+    p.drag = 1.4; p.vrot = rnd(-1.6, 1.6); smokeSpawned++;
+  } else if (type === 'heavySmoke') {          // dense billowing dark-charcoal burnout / donut plumes
+    const shades = [0x6b7280, 0x525864, 0x3b404a];
+    m.color.setHex(opt.dark ? 0x2c3038 : shades[(Math.random() * shades.length) | 0]);
+    p.s0 = opt.s0 !== undefined ? opt.s0 : 0.78; p.grow = opt.grow !== undefined ? opt.grow : 5.8; p.a0 = opt.a0 !== undefined ? opt.a0 : 0.72;
+    p.max = opt.max !== undefined ? opt.max : (1.25 + Math.random() * 0.75);
+    p.vx = opt.vx !== undefined ? opt.vx : rnd(-1.8, 1.8); p.vy = opt.vy !== undefined ? opt.vy : rnd(1.0, 2.8); p.vz = opt.vz !== undefined ? opt.vz : rnd(-1.8, 1.8);
+    p.drag = 1.18; p.vrot = rnd(-1.3, 1.3); smokeSpawned++;
   } else if (type === 'star') {                // realistic falling celebration firework / confetti star
     const cols = [0xffd23f, 0xffffff, 0xff3b46, 0x25e0ff, 0x2ee66b, 0xff8a1f];
     m.color.setHex(opt.color !== undefined ? opt.color : cols[(Math.random() * cols.length) | 0]);
@@ -2415,6 +2517,7 @@ function updateParticles(dt) {
     if (p.grav && p.sp.position.y < 0.08) { p.sp.position.y = 0.08; p.vy *= -0.25; p.vx *= 0.7; p.vz *= 0.7; }
     if (p.drag) { const dr = Math.max(0, 1 - p.drag * dt); p.vx *= dr; p.vz *= dr; if (!p.grav) p.vy = p.vy * (1 - dt * 0.9) + dt * 0.26; }
     else if (!p.grav) p.vy *= (1 - dt * 1.2);
+    if (p.vrot) { p.rot += p.vrot * dt; p.sp.material.rotation = p.rot; }
     const s = Math.max(0.04, p.s0 + p.grow * t * (1 + t * 0.3)); p.sp.scale.set(s, s, 1);
     p.sp.material.opacity = p.a0 * (1 - t) * (1 - t);
     if (p.life <= 0) p.sp.visible = false;
@@ -3315,6 +3418,7 @@ function loop(ts) {
     audioUpdate(dt, clamp(p.rpm || 0, 0, 1), p.thr || 0, !!p.boost, playing, p.v || 0);
     updateHud(dt);
   }
+  updateNamePlates(dt);
   render();
 }
 
