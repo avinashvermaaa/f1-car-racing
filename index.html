@@ -368,9 +368,39 @@ body:has(#hud.off) #touch{display:none}
 .podium.three .names{display:flex;align-items:stretch;gap:6px;padding:0 6px 6px}
 .podium.three .names div{flex:1;min-width:0;max-width:none;animation:none;background:rgba(255,255,255,.07);border-top:4px solid;padding:5px 2px}
 .podium.three .names i{font:italic 900 13px var(--f1);color:var(--gold)}
+/* tyre colour swatches drawn as little wheels */
+#ov.side #gTyre .chip i{width:30px;height:30px;vertical-align:-10px;box-shadow:0 0 0 4px #0c0d11,0 0 0 5px rgba(255,255,255,.3),0 3px 7px rgba(0,0,0,.6);margin:0 13px 0 5px}
+#ov.side #gTyre .chip i::after{inset:5px;left:5px;top:5px;width:auto;height:auto;filter:none;background:radial-gradient(circle,#ffd23f 0 14%,#12141a 15% 24%,transparent 25%),repeating-conic-gradient(#eef2f8 0 16deg,#2a2f3a 16deg 51.4deg);box-shadow:0 0 0 2px #c9d1dc}
+/* loading screen: only transform and opacity move, so it keeps running while the game builds */
+#boot{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:radial-gradient(ellipse at 50% 40%,#1a2440,#05070d 70%);color:#fff;transition:opacity .5s}
+#boot.done{opacity:0;pointer-events:none}
+#boot h1{margin:0;display:flex;font:italic 900 clamp(32px,9vw,76px)/1 "Barlow Condensed",Impact,sans-serif;letter-spacing:.03em}
+#boot h1 span{animation:bootHop 1.2s calc(var(--i)*.08s) ease-in-out infinite;text-shadow:0 4px 0 #7d1018}
+#boot h1 span:nth-child(n+5){color:#ffd23f}
+@keyframes bootHop{0%,60%,100%{transform:none}30%{transform:translateY(-12px)}}
+#boot .lane{position:relative;width:min(560px,90vw);height:92px;overflow:hidden;border-bottom:4px solid #e0242f}
+#boot .car{position:absolute;bottom:2px;left:0;width:190px;animation:bootDrive 2.2s cubic-bezier(.45,.1,.55,.9) infinite}
+#boot .car svg{display:block;width:100%;overflow:visible}
+#boot .wheel{transform-box:fill-box;transform-origin:center;animation:bootSpin .35s linear infinite}
+#boot .wind{animation:bootWind .3s linear infinite alternate}
+@keyframes bootDrive{from{transform:translateX(-200px)}to{transform:translateX(min(560px,90vw))}}
+@keyframes bootSpin{to{transform:rotate(360deg)}}
+@keyframes bootWind{from{opacity:.25;transform:translateX(0)}to{opacity:.9;transform:translateX(-10px)}}
+#boot p{margin:0;font:700 14px "Barlow",sans-serif;letter-spacing:.35em;text-transform:uppercase;color:#9fb0cc}
 </style>
 </head>
 <body>
+<div id="boot" role="status" aria-label="Loading f1gpbrowser">
+  <h1 aria-hidden="true"><span style="--i:0">F</span><span style="--i:1">1</span><span style="--i:2">G</span><span style="--i:3">P</span><span style="--i:4">B</span><span style="--i:5">R</span><span style="--i:6">O</span><span style="--i:7">W</span><span style="--i:8">S</span><span style="--i:9">E</span><span style="--i:10">R</span></h1>
+  <div class="lane" aria-hidden="true"><div class="car"><svg viewBox="0 0 190 70">
+    <g class="wind" stroke="#25e0ff" stroke-width="3" stroke-linecap="round"><path d="M-44 26h30M-62 40h44M-36 54h24"/></g>
+    <path d="M6 16h24v8H20l6 18h30l14-16h30l8-8h14l6 14 34 10 18 6v6H42l-6-4H14z" fill="#e0242f"/>
+    <path d="M4 10h30v8H4zM160 54h28v6h-28z" fill="#f4f6fa"/><path d="M70 34l18-6h22l30 14H62z" fill="#a9141f"/>
+    <circle cx="96" cy="24" r="9" fill="#ffd23f"/><path d="M96 22h10v5H97z" fill="#111"/><path d="M84 34q14-22 36-6" fill="none" stroke="#161a22" stroke-width="4"/>
+    <g class="wheel"><circle cx="44" cy="50" r="17" fill="#0c0d11" stroke="#444a57" stroke-width="2"/><circle cx="44" cy="50" r="11" fill="none" stroke="#e0242f" stroke-width="2.5"/><path d="M44 41v18M35 50h18M38 44l12 12M38 56l12-12" stroke="#dfe4ec" stroke-width="2"/><circle cx="44" cy="50" r="3" fill="#ffd23f"/></g><g class="wheel"><circle cx="144" cy="50" r="17" fill="#0c0d11" stroke="#444a57" stroke-width="2"/><circle cx="144" cy="50" r="11" fill="none" stroke="#e0242f" stroke-width="2.5"/><path d="M144 41v18M135 50h18M138 44l12 12M138 56l12-12" stroke="#dfe4ec" stroke-width="2"/><circle cx="144" cy="50" r="3" fill="#ffd23f"/></g>
+  </svg></div></div>
+  <p id="bootMsg">Loading the grid</p>
+</div>
 <canvas id="gl"></canvas>
 <div id="vig"></div>
 
@@ -434,7 +464,21 @@ body:has(#hud.off) #touch{display:none}
 
 <div id="ov"></div>
 
-<script src="three.min.js"></script>
-<script src="game.js"></script>
+<script>
+(function () {   // paint the loading screen first, then load the game
+  var boot = document.getElementById('boot'), msg = document.getElementById('bootMsg'), start = Date.now(), failed = false;
+  function fail() { failed = true; msg.textContent = 'The game could not load. Please refresh.'; }
+  window.addEventListener('error', fail);
+  function load(src, next) { var s = document.createElement('script'); s.src = src; s.onload = next; s.onerror = fail; document.body.appendChild(s); }
+  function ready() {
+    if (failed) return;
+    window.removeEventListener('error', fail);
+    setTimeout(function () { boot.classList.add('done'); setTimeout(function () { boot.remove(); }, 600); }, Math.max(150, 1600 - (Date.now() - start)));
+  }
+  requestAnimationFrame(function () { setTimeout(function () {
+    load('three.min.js', function () { load('game.js', function () { requestAnimationFrame(function () { requestAnimationFrame(ready); }); }); });
+  }, 60); });
+})();
+</script>
 </body>
 </html>

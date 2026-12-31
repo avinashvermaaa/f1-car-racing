@@ -1603,7 +1603,7 @@ const UPGRADES = {
     nxt: '-0.8s PIT STOP SERVICE TIME'
   }
 };
-const DEFAULT_SAVE = { coins: 300, up: { engine: 0, nitro: 0, grip: 0, pit: 0 }, livery: 0, laps: 3, track: 0, bestRank: 8, wins: 0, bestLap: 0, races: 0, tyreCol: 0xe0242f };
+const DEFAULT_SAVE = { coins: 300, up: { engine: 0, nitro: 0, grip: 0, pit: 0 }, livery: 0, laps: 3, track: 0, bestRank: 8, wins: 0, bestLap: 0, races: 0, tyreCol: 0xe0242f, brand: 2, paint: null, helmet: 3 };   // Red Bull, team colour, soft red, Bull Blue
 let SAVE = (function () {
   try {
     const raw = localStorage.getItem('pixelgp_f1_save_v1'); if (!raw) return JSON.parse(JSON.stringify(DEFAULT_SAVE));
@@ -3781,6 +3781,8 @@ renderGarage = function () {
     '<div class="lbl">Helmet</div>' + chips(HELMETS.map((h, i) => [String(i), '<i style="background:' + (h[1] ? 'linear-gradient(' + h[1] + ' 45%,' + h[2] + ' 45% 62%,' + h[1] + ' 62%)' : '#e8e8ee') + '"></i>' + h[0]]), String(SAVE.helmet | 0), 'h') +
     '<div class="lbl">Engine sound · ' + SAVE.coins + ' coins</div>' + chips(ENGINES.map((e, i) => [String(i), e[0] + (own.includes(i) ? '' : ' · ' + e[1])]), String(SAVE.engine | 0), 'e') +
     '<button class="btn cyan" id="gListen">▶ Listen to engine</button>' + (AUD.muted ? '<p class="sub">Sound is off. Turn it on in Settings.</p>' : ''));
+  const helmets = panel.querySelector('[data-h]').parentNode;
+  $('gTyre').after(helmets.previousElementSibling, helmets);
   panel.scrollTop = y;
   const redo = () => { saveGame(); setupCars(); resetCamera(); renderGarage(); };
   const tune = o => { SAVE.setup = Object.assign(setup(), o); redo(); };
@@ -3954,6 +3956,7 @@ function upgradeCar(root) {
       if (pv.userData && pv.userData.rimMat && cache.has(pv.userData.rimMat)) pv.userData.rimMat = cache.get(pv.userData.rimMat);
     }
   }
+  wheelDetail(root, conv);
   if (flat.length >= 3) { paint = flat[0].material; trim = flat[1].material; flat.forEach(o => { o.visible = false; }); }
   if (!paint) return root;
   const wing = new THREE.Group(), carbon = carbonMat(), parent = flat[0].parent;
@@ -3979,6 +3982,43 @@ function upgradeCar(root) {
   root.userData.rwGroup = wing;
   return root;
 }
+/* ---- 3D alloy wheels: polished spokes, rim lip, hub nut and a sidewall ring in the chosen tyre colour ---- */
+let rimGeo = null, ringGeo = null, discGeo = null;
+function wheelDetail(root, conv) {
+  const u = root.userData;
+  if (u.wheelSideMat) u.wheelSideMat = conv(u.wheelSideMat);   // keep the colour picker pointed at the material on screen
+  if (!rimGeo) {
+    const face = g => g.rotateY(Math.PI / 2), parts = [[face(new THREE.TorusGeometry(.232, .018, 12, 40)), 0xffffff]];
+    for (let i = 0; i < 7; i++) for (const off of [-.11, .11]) {   // seven twin spokes
+      const g = new THREE.CylinderGeometry(.009, .016, .2, 8); g.translate(0, .128, 0); g.rotateX(i / 7 * TAU + off); parts.push([g, 0xffffff]);
+    }
+    const nut = new THREE.CylinderGeometry(.048, .062, .05, 6); nut.rotateZ(-Math.PI / 2); nut.translate(.012, 0, 0); parts.push([nut, 0xffffff]);
+    rimGeo = mergeParts(parts);
+    ringGeo = face(new THREE.TorusGeometry(.298, .012, 8, 48));
+    discGeo = face(new THREE.CircleGeometry(.232, 40));
+  }
+  const alloy = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, metalness: .95, roughness: .16, emissive: 0x20242a });
+  const well = new THREE.MeshStandardMaterial({ color: 0x1b1e26, metalness: .7, roughness: .45 });
+  const ring = new THREE.MeshStandardMaterial({ color: 0xe0242f, emissive: 0xe0242f, emissiveIntensity: .35, roughness: .35 });
+  const wheels = [];
+  root.traverse(o => { if (o.isMesh && Array.isArray(o.material) && o.geometry.type === 'CylinderGeometry') wheels.push(o); });
+  wheels.forEach(w => {
+    const half = w.geometry.parameters.height / 2;
+    for (const side of [-1, 1]) {
+      const face = new THREE.Group(); face.position.x = side * half; face.rotation.y = side < 0 ? Math.PI : 0;
+      [[discGeo, well, .004], [ringGeo, ring, .006], [rimGeo, alloy, .022]].forEach(([g, m, x]) => { const mesh = new THREE.Mesh(g, m); mesh.position.x = x; face.add(mesh); });
+      w.add(face);
+    }
+  });
+  u.tyreRing = ring;
+}
+const _setTyre = setCarTyreColor;
+setCarTyreColor = function (mesh, ringHex) {
+  _setTyre(mesh, ringHex);
+  const r = mesh && mesh.userData.tyreRing, c = ringHex != null ? ringHex : 0xe0242f;
+  if (r) { r.color.setHex(c); r.emissive.setHex(c); }
+};
+
 const _buildCar = buildCar;
 buildCar = function (team) { return upgradeCar(_buildCar(team)); };
 teamCars.forEach(upgradeCar);
